@@ -1,75 +1,165 @@
-//execute shell commands
-use tauri_plugin_shell::ShellExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::OnceLock;
 
-//location of ectool excuteable
-#[cfg(target_os = "linux")]
-const ECTOOL: &str = "ectool";
+static ECTOOL: OnceLock<PathBuf> = OnceLock::new();
+static CBMEM: OnceLock<PathBuf> = OnceLock::new();
 #[cfg(windows)]
-const ECTOOL: &str = "C:\\Program Files\\crosec\\ectool";
-#[cfg(target_os = "macos")]
-const ECTOOL: &str = "/usr/local/bin/ectool";
+static CROSKBRELOAD: OnceLock<PathBuf> = OnceLock::new();
 
-//location of cbmem excuteable
-#[cfg(target_os = "linux")]
-const CBMEM: &str = "cbmem";
 #[cfg(windows)]
-const CBMEM: &str = "C:\\Program Files\\crosec\\cbmem";
-#[cfg(target_os = "macos")]
-const CBMEM: &str = "echo";
+fn first_existing(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates.iter().find(|path| path.is_file()).cloned()
+}
 
-//executeable to get system information
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-const GETSYSINFO: &str = "cat";
-#[cfg(windows)]
-const GETSYSINFO: &str = "echo";
-
-// croskbreload
-const KEYBOARD: &str = "C:\\Program Files\\crosec\\croskbreload";
-
-pub async fn execute(
-    app: &tauri::AppHandle,
-    program: &str,
-    arguments: Vec<String>,
-    reply: bool,
-) -> Result<String, String> {
-    let shell = app.shell();
-
-    let output = shell.command(program).args(arguments).output().await;
-
-    if reply {
-        match output {
-            Ok(out) => {
-                if out.status.success() {
-                    return Ok(String::from_utf8(out.stdout)
-                        .unwrap_or_else(|_| "execute_failure: invalid utf8".to_string()));
-                } else {
-                    return Err(String::from_utf8(out.stderr).unwrap_or_else(|_| "N/A".to_string()));
-                }
-            }
-            Err(e) => {
-                return Err(format!("Shell command error: {}", e));
+fn which(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path) {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        #[cfg(windows)]
+        {
+            let exe = dir.join(format!("{name}.exe"));
+            if exe.is_file() {
+                return Some(exe);
             }
         }
     }
-
-    Ok(String::new())
+    None
 }
 
-pub fn execute_relay(
-    handle: tauri::AppHandle,
-    wanted_program: &str,
-    arguments: Vec<String>,
-    reply: bool,
-) -> String {
-    let program = match wanted_program {
-        "ectool" => ECTOOL,
-        "cbmem" => CBMEM,
-        "cat" => GETSYSINFO,
-        "keyboard" => KEYBOARD,
-        _ => "echo",
-    };
-    let output =
-        tauri::async_runtime::block_on(async { execute(&handle, program, arguments, reply).await });
+#[cfg(windows)]
+fn windows_registry_crosec_dir() -> Option<PathBuf> {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    for path in [
+        r"SOFTWARE\CoolStar\crosec",
+        r"SOFTWARE\WOW6432Node\CoolStar\crosec",
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\crosec",
+    ] {
+        if let Ok(key) = hklm.open_subkey(path) {
+            if let Ok(dir) = key.get_value::<String, _>("InstallPath") {
+                return Some(PathBuf::from(dir));
+            }
+            if let Ok(dir) = key.get_value::<String, _>("InstallLocation") {
+                return Some(PathBuf::from(dir));
+            }
+        }
+    }
+    None
+}
 
-    output.unwrap_or_else(|e| e)
+#[cfg(windows)]
+fn windows_crosec_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(dir) = windows_registry_crosec_dir() {
+        dirs.push(dir);
+    }
+    if let Ok(program_files) = std::env::var("ProgramFiles") {
+        dirs.push(PathBuf::from(program_files).join("crosec"));
+    }
+    if let Ok(program_files) = std::env::var("ProgramFiles(x86)") {
+        dirs.push(PathBuf::from(program_files).join("crosec"));
+    }
+    dirs.push(PathBuf::from(r"C:\Program Files\crosec"));
+    dirs
+}
+
+fn discover_tool(unix_name: &str, windows_name: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let mut candidates = Vec::new();
+        for dir in windows_crosec_dirs() {
+            candidates.push(dir.join(windows_name));
+        }
+        if let Some(found) = first_existing(&candidates) {
+            return found;
+        }
+        if let Some(found) = which(windows_name.trim_end_matches(".exe")) {
+            return found;
+        }
+        return PathBuf::from(windows_name);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = windows_name;
+        which(unix_name).unwrap_or_else(|| PathBuf::from(unix_name))
+    }
+}
+
+pub fn ectool_path() -> &'static Path {
+    ECTOOL.get_or_init(|| discover_tool("ectool", "ectool.exe"))
+}
+
+pub fn cbmem_path() -> &'static Path {
+    CBMEM.get_or_init(|| discover_tool("cbmem", "cbmem.exe"))
+}
+
+#[cfg(windows)]
+pub fn croskbreload_path() -> &'static Path {
+    CROSKBRELOAD.get_or_init(|| discover_tool("croskbreload", "croskbreload.exe"))
+}
+
+pub fn run(program: &Path, arguments: &[&str]) -> Result<String, String> {
+    let mut command = Command::new(program);
+    command.args(arguments);
+    // GUI subsystem apps on Windows otherwise flash a console for every ectool/cbmem spawn.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = command
+        .output()
+        .map_err(|e| format!("Failed to run {}: {e}", program.display()))?;
+    if output.status.success() {
+        String::from_utf8(output.stdout).map_err(|_| "Tool output was not UTF-8".into())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !stderr.is_empty() {
+            Err(stderr)
+        } else if !stdout.is_empty() {
+            Err(stdout)
+        } else {
+            Err(format!(
+                "{} exited with {}",
+                program.display(),
+                output.status
+            ))
+        }
+    }
+}
+
+pub fn run_ectool(arguments: &[&str]) -> Result<String, String> {
+    run(ectool_path(), arguments)
+}
+
+pub fn run_cbmem(arguments: &[&str]) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(output) = run(cbmem_path(), arguments) {
+            return Ok(output);
+        }
+        let helper = PathBuf::from("/usr/libexec/chrultrabook-tools/cbmem-helper");
+        if helper.is_file() {
+            let mut args = vec!["--".to_string()];
+            args.extend(arguments.iter().map(|s| s.to_string()));
+            let output = Command::new("pkexec")
+                .arg(&helper)
+                .args(&args)
+                .output()
+                .map_err(|e| format!("Failed to run cbmem helper: {e}"))?;
+            if output.status.success() {
+                return String::from_utf8(output.stdout)
+                    .map_err(|_| "cbmem output was not UTF-8".into());
+            }
+            return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+        }
+    }
+    run(cbmem_path(), arguments)
 }

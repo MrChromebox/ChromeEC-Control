@@ -1,27 +1,27 @@
-# Maintainer: Robinson George Arysseril
 pkgname=chrultrabook-tools
-
-_pkgver=$(grep -oP '"version":\s*"\K[^"]+' tauri.conf.json)
-pkgver=${_pkgver:-1.0.0}
+pkgver=3.1.7
 pkgrel=1
-pkgdesc="User-friendly configuration utility for Chromebooks running an alternate OS"
+pkgdesc="Chrome EC manager for Chromebooks running Linux"
 arch=('x86_64')
 url="https://github.com/death7654/chrultrabook-tools"
 license=('GPL-3.0')
-depends=('cairo' 'desktop-file-utils' 'gdk-pixbuf2' 'glib2' 'gtk3' 'hicolor-icon-theme' 'libsoup' 'pango' 'webkit2gtk-4.1' 'libftdi' 'coreboot-utils-debug')
+depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator' 'polkit' 'cbmem')
 options=('!strip' '!debug')
 install=chrultrabook_tools.install
-source_x86_64=(../deb/*.deb)
-sha256sums_x86_64=('SKIP')
+source=()
+sha256sums=()
 
 package() {
-  cd "$srcdir"
-
-  # Find the .deb file
-  local deb_file=$(find . -name '*.deb' | head -n 1)
-
-  # Extract the .deb (ar archive)
-  ar x "$deb_file"
-
-  tar -xvf data.tar.gz -C "${pkgdir}"
+  install -Dm755 "${startdir}/../../target/release/chrultrabook-tools" \
+    "${pkgdir}/usr/bin/chrultrabook-tools"
+  install -Dm755 "${startdir}/../cbmem-helper" \
+    "${pkgdir}/usr/libexec/chrultrabook-tools/cbmem-helper"
+  install -Dm644 "${startdir}/../chrultrabook-tools.desktop" \
+    "${pkgdir}/usr/share/applications/chrultrabook-tools.desktop"
+  install -Dm644 "${startdir}/../com.chrultrabook.tools.policy" \
+    "${pkgdir}/usr/share/polkit-1/actions/com.chrultrabook.tools.policy"
+  install -Dm644 "${startdir}/../99-chrultrabook-cros-ec.rules" \
+    "${pkgdir}/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules"
+  install -Dm644 "${startdir}/../../../LICENSE" \
+    "${pkgdir}/usr/share/licenses/chrultrabook-tools/LICENSE"
 }

@@ -7,7 +7,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "msi", "nsis", "dmg"],
+    "targets": ["deb", "rpm", "msi", "nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -19,21 +19,23 @@
     "license": "GPL-3.0",
     "linux": {
       "deb": {
-        "depends": ["chromium-ectool", "cbmem"],
+        "depends": ["cbmem"],
         "desktopTemplate": "./linux/chrultrabook-tools.desktop",
         "files": {
-          "/usr/bin/chrultrabook-tools-root": "./linux/chrultrabook-tools-root",
+          "/usr/libexec/chrultrabook-tools/cbmem-helper": "./linux/cbmem-helper",
           "/usr/share/polkit-1/actions/com.chrultrabook.tools.policy": "./linux/com.chrultrabook.tools.policy",
+          "/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules": "./linux/99-chrultrabook-cros-ec.rules",
           "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
           "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"
         }
       },
       "rpm": {
-        "depends": ["coreboot-utils-cbmem", "chromium-ectool", "polkit"],
+        "depends": ["coreboot-utils-cbmem", "polkit"],
         "desktopTemplate": "./linux/chrultrabook-tools.desktop",
         "files": {
-          "/usr/bin/chrultrabook-tools-root": "./linux/chrultrabook-tools-root",
+          "/usr/libexec/chrultrabook-tools/cbmem-helper": "./linux/cbmem-helper",
           "/usr/share/polkit-1/actions/com.chrultrabook.tools.policy": "./linux/com.chrultrabook.tools.policy",
+          "/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules": "./linux/99-chrultrabook-cros-ec.rules",
           "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
           "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"
         }
@@ -51,10 +53,11 @@
     "windows": [
       {
         "title": "Chrultrabook Tools",
-        "width": 430,
-        "height": 520,
+        "width": 980,
+        "height": 700,
         "maximizable": true,
         "resizable": true,
+        "zoomHotkeysEnabled": true,
         "theme": "Dark"
       }
     ]

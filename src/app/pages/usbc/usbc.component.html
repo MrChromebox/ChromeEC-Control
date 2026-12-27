@@ -1,0 +1,26 @@
+<h1>USB-C / PD</h1>
+@if (message) {
+  <p class="error">{{ message }}</p>
+}
+<button type="button" (click)="refresh()">Refresh</button>
+@for (port of ports; track port.port) {
+  <article>
+    <h2>Port {{ port.port }}</h2>
+    <p>Connected: {{ port.connected ? "yes" : "no" }}</p>
+    <p>Power role: {{ port.power_role }}</p>
+    <p>Data role: {{ port.data_role }}</p>
+    <p>State: {{ port.tc_state }}</p>
+    <p>Voltage: {{ port.voltage_mv }} mV</p>
+    <p>Current: {{ port.current_ma }} mA</p>
+    <p>Max power: {{ port.max_power_mw }} mW</p>
+    <label>S5 USB charge mode
+      <select [(ngModel)]="chargeMode">
+        <option [ngValue]="0">Disabled</option>
+        <option [ngValue]="1">SDP</option>
+        <option [ngValue]="2">CDP</option>
+        <option [ngValue]="3">DCP</option>
+      </select>
+    </label>
+    <button type="button" (click)="applyChargeMode(port.port)">Apply USB charge mode</button>
+  </article>
+}

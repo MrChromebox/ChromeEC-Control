@@ -1,0 +1,89 @@
+import { Component, OnInit, inject } from "@angular/core";
+import { FormsModule } from "@angular/forms";
+import { EcService } from "../../services/ec.service";
+import { Capabilities } from "../../models";
+
+@Component({
+  selector: "app-settings-page",
+  imports: [FormsModule],
+  templateUrl: "./settings-page.component.html",
+  styleUrl: "./settings-page.component.scss",
+})
+export class SettingsPageComponent implements OnInit {
+  caps: Capabilities | null = null;
+  autostart = false;
+  startTray = false;
+  closeTray = false;
+  fanBoot = false;
+  zoom = 1;
+  activity = "Off";
+  message = "";
+
+  private readonly ec = inject(EcService);
+
+  async ngOnInit() {
+    this.caps = this.ec.caps$.value;
+    try {
+      this.autostart = await this.ec.getAutostart();
+    } catch {
+      this.autostart = false;
+    }
+    this.startTray = (await this.ec.storageGet("start_app_tray")) === "true";
+    this.closeTray = (await this.ec.storageGet("app_tray")) === "true";
+    this.fanBoot = (await this.ec.storageGet("fan_boot")) === "true";
+    const zoom = await this.ec.storageGet("zoom");
+    if (zoom) {
+      this.zoom = Number(zoom) || 1;
+    }
+  }
+
+  async save() {
+    this.message = "";
+    try {
+      await this.ec.autostart(this.autostart);
+      await this.ec.storageSet("start_app_tray", String(this.startTray));
+      await this.ec.storageSet("app_tray", String(this.closeTray));
+      await this.ec.storageSet("fan_boot", String(this.fanBoot));
+      await this.ec.storageSet("zoom", String(this.zoom));
+      await this.ec.setZoom(this.zoom);
+      this.message = "Settings saved.";
+    } catch (err) {
+      this.message = String(err);
+    }
+  }
+
+  async reconnect() {
+    await this.ec.reconnect();
+    this.caps = this.ec.caps$.value;
+  }
+
+  async setLight(on: boolean) {
+    try {
+      if (this.caps?.lightbar) {
+        await this.ec.setLightbar(on);
+      }
+      if (this.caps?.led) {
+        await this.ec.setPowerLed(on);
+      }
+      if (this.caps?.activity_light) {
+        await this.ec.setActivityLight(on ? this.activity : "Off");
+      }
+    } catch (err) {
+      this.message = String(err);
+    }
+  }
+
+  async applyActivity() {
+    try {
+      await this.ec.setActivityLight(this.activity);
+    } catch (err) {
+      this.message = String(err);
+    }
+  }
+
+  async reset() {
+    if (confirm("Reset settings and restore automatic fan control?")) {
+      await this.ec.resetApp();
+    }
+  }
+}

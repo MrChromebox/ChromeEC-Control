@@ -1,0 +1,74 @@
+<h1>Overview</h1>
+<section class="panel">
+  <div class="block">
+    <h2>Identity</h2>
+    <dl>
+      <div><dt>Board</dt><dd>{{ caps?.board || "—" }}</dd></div>
+      <div><dt>EC RO</dt><dd>{{ caps?.version_ro || "—" }}</dd></div>
+      <div><dt>EC RW</dt><dd>{{ caps?.version_rw || "—" }}</dd></div>
+      <div><dt>Image</dt><dd>{{ caps?.current_image || "—" }}</dd></div>
+      <div><dt>Chip</dt><dd>{{ caps?.chip || "—" }}</dd></div>
+      <div><dt>EC link</dt><dd>{{ linkName() }}</dd></div>
+      @if (tablet !== null) {
+        <div><dt>Tablet mode</dt><dd>{{ tablet ? "yes" : "no" }}</dd></div>
+      }
+    </dl>
+  </div>
+  <div class="block">
+    <h2>Keyboard</h2>
+    @if (!caps?.keyboard_backlight && !caps?.rgb) {
+      <p>Not Present</p>
+    } @else {
+      <dl>
+        @if (caps.keyboard_backlight) {
+          <div><dt>Keyboard backlight</dt><dd>yes</dd></div>
+        }
+        @if (caps.rgb) {
+          <div><dt>RGB keyboard</dt><dd>{{ caps.rgb_type }}</dd></div>
+        }
+      </dl>
+    }
+  </div>
+  <div class="block">
+    <h2>Thermals</h2>
+    <dl>
+      <div><dt>Max</dt><dd>{{ tempText(status?.max_temp) }}</dd></div>
+      @for (temp of status?.temps; track temp.name) {
+        <div><dt>{{ temp.name }}</dt><dd>{{ temp.celsius !== null ? temp.celsius + " °C" : temp.status }}</dd></div>
+      }
+    </dl>
+  </div>
+  <div class="block">
+    <h2>Fan(s)</h2>
+    @if (!status?.fans?.length) {
+      <p>Not Present</p>
+    } @else {
+      @for (fan of status.fans; track fan.index) {
+        <div class="fan">
+          <h3>Fan {{ fan.index }}</h3>
+          <dl>
+            <div><dt>Mode</dt><dd>{{ fan.mode || "—" }}</dd></div>
+            <div><dt>Requested RPM</dt><dd>{{ fan.target_rpm ?? "—" }}</dd></div>
+            <div><dt>Actual RPM</dt><dd>{{ fan.rpm ?? "—" }}</dd></div>
+            <div><dt>Duty cycle</dt><dd>{{ fan.duty !== null ? fan.duty + "%" : "—" }}</dd></div>
+            <div><dt>Auto</dt><dd>{{ fan.auto === null ? "—" : fan.auto ? "on" : "off" }}</dd></div>
+            <div><dt>Status</dt><dd>{{ fan.status || "—" }}</dd></div>
+          </dl>
+        </div>
+      }
+    }
+  </div>
+  <div class="block">
+    <h2>Power</h2>
+    <dl>
+      <div><dt>Battery</dt><dd>{{ status?.battery?.present ? (status!.battery.soc + "%") : "—" }}</dd></div>
+      <div><dt>AC</dt><dd>{{ status?.battery?.ac ? "connected" : "disconnected" }}</dd></div>
+      <div><dt>Adapter</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
+      <div><dt>Charge mode</dt><dd>{{ status?.charge?.mode || "—" }}</dd></div>
+      <div>
+        <dt>Charge control</dt>
+        <dd>{{ caps?.charge_control ? "v" + caps!.charge_control_version : "Not Supported" }}</dd>
+      </div>
+    </dl>
+  </div>
+</section>

@@ -16,9 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         platform: 
-          - ubuntu-22.04
+          - ubuntu-24.04
           - windows-2022
-          - macos-15-intel
     runs-on: ${{ matrix.platform }}
 
     steps:
@@ -27,7 +26,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: lts/*
+          node-version: 22
           cache: "npm"
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -43,7 +42,7 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
       - name: Install OS dependencies and setup build environment
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y ${{ env.ubuntu-deps }}
@@ -57,7 +56,7 @@ jobs:
           copy $env:GITHUB_WORKSPACE\README.md $env:GITHUB_WORKSPACE\src-tauri\build
         shell: powershell
       - name: Setup macOS and Linux Build Environment
-        if: matrix.platform == 'ubuntu-22.04' || matrix.platform == 'macos-15-intel'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
             mkdir -p $GITHUB_WORKSPACE/src-tauri/build
             cp LICENSE $GITHUB_WORKSPACE/src-tauri/build
@@ -68,7 +67,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build Arch Linux Package
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
           docker run --rm -v "${{ github.workspace }}:/work" -w /work archlinux:base-devel bash -c "
           pacman -Syu --noconfirm  &&
@@ -77,18 +76,10 @@ jobs:
           chown -R builduser:builduser /work &&
           su - builduser -c '
             set -e
-            cd /work/src-tauri &&
-
-            curl https://sh.rustup.rs -sSf | bash -s -- -y &&
-            source \$HOME/.cargo/env &&
-
-            mkdir -p target/release/bundle/arch/ &&
-            cp target/release/bundle/deb/*.deb target/release/bundle/arch/ &&
-            cp tauri.conf.json target/release/bundle/arch/ &&
-            cp -r linux/arch/* target/release/bundle/arch/ &&
-
-            cd target/release/bundle/arch &&
+            cd /work/src-tauri/linux/arch
             makepkg -df --noconfirm
+            mkdir -p /work/src-tauri/target/release/bundle/arch
+            cp ./*.pkg.tar.zst /work/src-tauri/target/release/bundle/arch/
           ' "
 
 
@@ -105,10 +96,7 @@ jobs:
             # Linux
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
-            src-tauri/target/release/bundle/linux/arch/*.pkg.tar.zst
-
-            # macOS
-            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/release/bundle/arch/*.pkg.tar.zst
 
       - name: Upload Artifacts to GitHub Draft Release
         uses: softprops/action-gh-release@v3
@@ -126,9 +114,6 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
             src-tauri/target/release/bundle/arch/*.pkg.tar.zst
-
-            # macOS
-            src-tauri/target/release/bundle/dmg/*.dmg
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

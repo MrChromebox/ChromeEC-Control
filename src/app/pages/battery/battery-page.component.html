@@ -1,0 +1,31 @@
+<h1>Battery and power</h1>
+@if (message) {
+  <p class="error">{{ message }}</p>
+}
+<section>
+  <p>State of charge: {{ status?.battery?.soc ?? "—" }}%</p>
+  <p>AC adapter: {{ status?.battery?.ac ? "connected" : "disconnected" }}</p>
+  <p>Adapter rating: {{ status?.battery?.adapter_watts ?? "—" }} W</p>
+  <p>Voltage: {{ status?.battery?.voltage_mv ?? "—" }} mV</p>
+  <p>Current: {{ status?.battery?.current_ma ?? "—" }} mA</p>
+  <p>Mode: {{ charge?.mode || "—" }}</p>
+  @if (charge?.sustain_enabled) {
+    <p>Sustainer: {{ charge!.lower }}–{{ charge!.upper }}%</p>
+  }
+</section>
+<section>
+  <button type="button" (click)="setMode('normal')">Normal</button>
+  <button type="button" (click)="setMode('idle')">Idle</button>
+  <button type="button" (click)="setMode('discharge')">Discharge</button>
+</section>
+<section>
+  <h2>Charge limits</h2>
+  <label>Start <input type="number" min="0" max="100" [(ngModel)]="lower" /></label>
+  <label>Stop <input type="number" min="0" max="100" [(ngModel)]="upper" /></label>
+  <button type="button" (click)="applyLimits()">Apply limits</button>
+</section>
+<section>
+  <h2>Charge current limit</h2>
+  <label>mA <input type="number" min="0" [(ngModel)]="currentMa" /></label>
+  <button type="button" (click)="applyCurrent()">Apply current</button>
+</section>

@@ -1,0 +1,22 @@
+<h1>Diagnostics</h1>
+<section class="card">
+  <h2>Identity</h2>
+  <p>Board: {{ caps?.board }}</p>
+  <p>RO: {{ caps?.version_ro }}</p>
+  <p>RW: {{ caps?.version_rw }}</p>
+  <p>Chip: {{ caps?.chip }}</p>
+  @for (entry of cbi; track entry.tag) {
+    <p>{{ entry.name }}: {{ entry.value }}</p>
+  }
+</section>
+<section>
+  <select [(ngModel)]="selected">
+    @for (option of options; track option) {
+      <option [value]="option">{{ option }}</option>
+    }
+  </select>
+  <button type="button" (click)="run()">Run</button>
+  <button type="button" (click)="copy()">Copy</button>
+  <button type="button" (click)="bundle()">Export support bundle</button>
+</section>
+<pre>{{ output }}</pre>

@@ -1,10 +1,8 @@
-pre_install() {
-  return 0
-}
-
 post_install() {
-  gtk-update-icon-cache -q -t -f usr/share/icons/hicolor
-  update-desktop-database -q
+  getent group cros_ec >/dev/null || groupadd -r cros_ec
+  gtk-update-icon-cache -q -t -f usr/share/icons/hicolor || true
+  update-desktop-database -q || true
+  udevadm control --reload-rules || true
 }
 
 post_upgrade() {
@@ -12,6 +10,6 @@ post_upgrade() {
 }
 
 post_remove() {
-  gtk-update-icon-cache -q -t -f usr/share/icons/hicolor
-  update-desktop-database -q
+  gtk-update-icon-cache -q -t -f usr/share/icons/hicolor || true
+  update-desktop-database -q || true
 }

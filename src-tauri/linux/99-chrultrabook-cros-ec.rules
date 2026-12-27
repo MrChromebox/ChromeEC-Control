@@ -1,0 +1,5 @@
+# Allow the logged-in user and the cros_ec group to talk to the Chrome EC.
+KERNEL=="cros_ec", MODE="0660", GROUP="cros_ec", TAG+="uaccess"
+SUBSYSTEM=="hwmon", ATTRS{name}=="cros_ec", MODE="0660", GROUP="cros_ec", TAG+="uaccess"
+SUBSYSTEM=="leds", KERNEL=="chromeos::kbd_backlight", MODE="0660", GROUP="cros_ec", TAG+="uaccess"
+SUBSYSTEM=="power_supply", KERNEL=="BAT*", ATTR{charge_control_end_threshold}=="*", MODE="0664", GROUP="cros_ec"

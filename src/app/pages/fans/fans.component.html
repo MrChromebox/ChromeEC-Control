@@ -1,0 +1,54 @@
+<h1>Fans</h1>
+@if (message) {
+  <p class="error">{{ message }}</p>
+}
+<div class="modes">
+  <button type="button" (click)="apply('auto')" [class.active]="mode === 'auto'">Auto</button>
+  <button type="button" (click)="apply('custom')" [class.active]="mode === 'custom'">Custom</button>
+  <button type="button" (click)="apply('max')" [class.active]="mode === 'max'">Max</button>
+</div>
+<section>
+  <h2>Live</h2>
+  @for (fan of status?.fans; track fan.index) {
+    <p>
+      Fan {{ fan.index }}: {{ fan.mode || "—" }} · requested {{ fan.target_rpm ?? "—" }} RPM
+      · actual {{ fan.rpm ?? "—" }} RPM
+      @if (fan.duty !== null) {
+        <span> · duty {{ fan.duty }}%</span>
+      }
+      @if (fan.auto !== null) {
+        <span> · auto {{ fan.auto ? "on" : "off" }}</span>
+      }
+      · {{ fan.status }}
+    </p>
+  }
+  <p>Max temp: {{ status?.max_temp ?? "—" }} °C</p>
+</section>
+<section>
+  <h2>Profiles</h2>
+  <label>
+    Profile
+    <select [(ngModel)]="selected">
+      @for (profile of profiles; track profile.id; let i = $index) {
+        <option [ngValue]="i">{{ profile.name }}</option>
+      }
+    </select>
+  </label>
+  <button type="button" (click)="addProfile()">Add profile</button>
+  @if (profiles[selected]; as profile) {
+    <div class="curve">
+      @for (value of profile.array; track $index; let i = $index) {
+        <label>
+          {{ 30 + i * 5 }}°C
+          <input type="number" min="0" max="100" [(ngModel)]="profile.array[i]" />
+        </label>
+      }
+    </div>
+  }
+  <div class="bars">
+    @for (value of curve(); track $index) {
+      <span [style.height.%]="value"></span>
+    }
+  </div>
+  <button type="button" (click)="saveProfiles()">Save profiles</button>
+</section>

@@ -1,178 +1,102 @@
 # Chrultrabook Tools
 
-<img src="https://img.shields.io/github/downloads/Death7654/Chrultrabook-Controller/total" alt="shields">&nbsp;&nbsp;
-<img src="https://img.shields.io/github/forks/Death7654/Chrultrabook-Controller?style=social" alt="shields">&nbsp;&nbsp;
-<img src="https://img.shields.io/github/stars/Death7654/Chrultrabook-Controller?style=social" alt="shields">
+Chrultrabook Tools is a Chrome EC manager for Chromebooks running Windows or Linux. It talks to the Embedded Controller through a typed backend, keeps the GUI unprivileged, and exposes fan, charge, keyboard, USB-C, and diagnostics controls in one window.
 
----
-
-## Your Chrultrabook, Your Way
-
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/7b4f3899-e3e8-45b4-ab0d-bc23b0cdf82b" />
-
----
+macOS is unsupported in this release.
 
 ## Features
 
-- CPU Temperature Monitoring
-- CPU Temperature Graph
-- Keyboard Remap (Windows)
-- RGB Keyboard Controls
-- Fan Speed Monitoring
-- Custom Fan Curves
-- Custom Fan Profiles
-- Fan Speed Graph
-- Start Application in System Tray
-- Start Application on System Boot
-- Start Custom Fan Profiles on System Boot
-- Start Custom RGB Profile on System Boot
-- Create Custom RGB Profiles
-- Change Keyboard Brightness
-- Change Activity Light Colors (on select Chromebooks)
-- System Diagnostics
+- Board, SKU, EC RO/RW, and feature probe
+- Live temperatures, fan RPM, battery, and adapter status
+- Automatic, custom, and max fan modes with a backend watchdog
+- Charge idle/discharge/normal plus independent start and stop limits
+- Keyboard backlight and RGB when the board reports them
+- USB-C / PD status and S5 USB charge mode
+- Named CBI tags, EC console, coreboot logs, and a support bundle
+- Windows CrosKB remap; Linux keyboard remapping stays with desktop settings, hwdb, or keyd
 
----
+Firmware flashing, CBI writes, GPIO, I2C, and battery cutoff are not exposed.
 
-## Install Instructions
+## Linux
 
-### Linux
+The GUI runs as your user. Access to `/dev/cros_ec` comes from the packaged udev rule (`GROUP="cros_ec"` and `uaccess`). After install, log out and back in, or add your user to `cros_ec`:
 
----
-
-### Fedora and Derivatives
-
-Add the Terra repository (if using Ultramarine Linux or Nobara, Terra is pre-installed).  
-Instructions can be found [here](https://github.com/terrapkg/packages/blob/frawhide/README.md)
-
-Install Chrultrabook-Tools:
 ```
-dnf install chrultrabook-tools
+sudo groupadd -f cros_ec
+sudo usermod -aG cros_ec "$USER"
 ```
-Reboot your chromebook
 
----
+`cbmem` diagnostics use a polkit helper. The rest of the app does not need root.
 
-### Debian and Derivatives
+### Debian / Ubuntu
 
-#### Add the Chrultrabook Repository
+Install the `.deb` from the release page:
 
-1. Download and save the repository signing key:
 ```
-sudo wget https://chrultrabook.sakamoto.pl/repos/debian/chrultrabook-debian-pub.asc -O /etc/apt/trusted.gpg.d/chrultrabook-debian-archive-keyring.asc
+sudo apt install ./chrultrabook-tools_*_amd64.deb
 ```
-2. Download the source file to sources.list.d:
-```
-sudo wget https://chrultrabook.sakamoto.pl/repos/debian/chrultrabook.sources -O /etc/apt/sources.list.d/chrultrabook.sources
-```
-3. Update package lists:
-```
-sudo apt-get update
-```
-#### Install ectool and cbmem
-```
-sudo apt-get install cbmem chromium-ectool
-```
-#### Install Chrultrabook-Tools
 
-1. cd to the directory containing the .deb file  
-2. Run the following command with the correct version:
-```
-sudo apt install ./chrultrabook-tools_3.1.3_amd64.deb
-```
-Reboot your chromebook
+Install `cbmem` if you want coreboot log export (`cbmem` or `coreboot-utils`).
 
----
+### Fedora
 
-### Arch and Derivatives
+```
+sudo dnf install ./chrultrabook-tools-*.rpm
+```
 
-Install AUR dependencies (example uses [paru](https://github.com/Morganamilo/paru)):
-```
-paru -S chromium-ectool cbmem
-```
-Download the Arch package from the Releases page, then install:
-```
-pacman -U ~/Downloads/chrultrabook-tools-VERSION-pkg.tar.zst
-```
-Replace VERSION with the latest version and adjust the file path if needed.
-After install reboot your chromebook 
----
+### Arch
 
+Build the package from the release tree:
 
-### Build from Source
-1. Install tauri [prerequisites](https://v2.tauri.app/start/prerequisites/)
-2. Run the following commands
+```
+cd src-tauri/linux/arch
+makepkg -si
+```
+
+The Arch package installs the already-built `chrultrabook-tools` binary, udev rules, desktop file, and cbmem helper.
+
+### Nix
+
+```
+nix build
+```
+
+The Nix package installs the desktop file, udev rules, polkit policy, and cbmem helper.
+
+## Windows
+
+1. Install CoolStar’s Chrome EC driver and tools from [coolstar/driverinstallers](https://github.com/coolstar/driverinstallers/tree/master/crosec).
+2. Install the MSI or NSIS package from the release page.
+3. Start Chrultrabook Tools. The app talks to the CoolStar CrosEC driver directly. `ectool.exe` is only a fallback if that device is unavailable.
+
+If the CoolStar driver requires elevation, approve the UAC prompt for the helper tools. Keyboard remap writes `C:\Windows\System32\drivers\croskbsettings.bin` and needs administrator rights.
+
+## Build from source
+
+1. Install [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+2. Use Node 22 and the stable Rust toolchain pinned in this repo.
+3. Build:
+
 ```
 git clone https://github.com/death7654/Chrultrabook-Tools.git
 cd Chrultrabook-Tools
 npm install
 npm run tauri build
 ```
----
 
-## Windows
+## Feature matrix
 
-- Install Coolstar’s latest CROS-EC [driver](https://github.com/coolstar/driverinstallers/tree/master/crosec)
-- Download the MSI or EXE from the latest [release](https://github.com/death7654/Chrultrabook-Tools/releases)
-- Run the installer
-- Open the application
+| Feature | Linux | Windows |
+| --- | --- | --- |
+| Native `/dev/cros_ec` | yes | no |
+| Native CrosEC driver | no | yes |
+| CoolStar `ectool` | fallback | fallback |
+| Unprivileged GUI | yes | yes, unless remap/driver needs elevation |
+| Fan / charge / kblight | yes | yes |
+| RGB | if EC reports RGBKBD | if EC reports RGBKBD |
+| Keyboard remap | desktop / hwdb / keyd | CrosKB |
+| cbmem logs | polkit helper | CoolStar `cbmem.exe` |
 
----
+## License
 
-## macOS
-
-- Download the ectool [binary](https://github.com/1Revenger1/ectool)
-- Move the binary to /usr/bin or /usr/local/bin
-- Download the installer with x86_64 in its name
-- Run the Chrultrabook Tools Installer
-- Drag the Chrultrabook Tools app into the Applications folder
-- Open the app
-
----
-
-## Built Using
-
-- Tauri 2.9.5
-- Angular 21
-- Rust 1.92
-- HTML5
-- CSS
-- TypeScript
-
----
-
-## Authors
-
-👤 **Robinson Arysseril**
-
-- GitHub: https://github.com/death7654
-
----
-
-## 🤝 Contributing
-
-Contributions, issues, and feature requests are welcome.
-
-[Issues page](https://github.com/death7654/Chrultrabook-Tools/issues?q=is%3Aissue+is%3Aopen+sort%3Aupdated-desc)  
-
-[Contributing guide](https://github.com/death7654/Chrultrabook-Tools/wiki/Contributing)
-
-[Feature requests](https://github.com/death7654/Chrultrabook-Tools/discussions)
-
----
-
-## Show Your Support
-
-Give a ⭐️ if this project helped you!
-
----
-
-## 📝 License
-
-This project is licensed under GPL-3.0:  
-https://github.com/death7654/Chrultrabook-Tools/blob/3.X.X/LICENSE
-
----
-
-## Disclaimer
-
-THE SOFTWARE IS PROVIDED “AS IS” AND WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. MISUSE OF THIS SOFTWARE COULD CAUSE SYSTEM INSTABILITY OR MALFUNCTION.
+GPL-3.0: https://github.com/death7654/Chrultrabook-Tools/blob/3.X.X/LICENSE

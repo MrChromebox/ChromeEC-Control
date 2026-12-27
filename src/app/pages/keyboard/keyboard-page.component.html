@@ -1,0 +1,80 @@
+<h1>Keyboard</h1>
+@if (message) {
+  <p class="error">{{ message }}</p>
+}
+@if (caps?.keyboard_backlight) {
+  <section>
+    <h2>Backlight</h2>
+    <input type="range" min="0" max="100" [(ngModel)]="brightness" (change)="setBacklight()" />
+    <span>{{ brightness }}%</span>
+  </section>
+}
+@if (caps?.rgb) {
+  <section>
+    <h2>RGB {{ caps!.rgb_type }}</h2>
+    <label>Mode
+      <select [(ngModel)]="rgbMode">
+        <option value="off">Off</option>
+        <option value="static">Static</option>
+        <option value="flow">Flow</option>
+        <option value="dot">Dot</option>
+        <option value="cycle">Custom cycle</option>
+      </select>
+    </label>
+    <label>Color <input type="color" [(ngModel)]="rgbColor" /></label>
+    <label>Brightness <input type="range" min="0" max="100" [(ngModel)]="rgbBrightness" /></label>
+    <button type="button" (click)="applyRgb()">Apply RGB</button>
+  </section>
+}
+<section>
+  <h2>Remap</h2>
+  @if (os !== "windows") {
+    <p>{{ linuxHelp }}</p>
+  }
+  @if (os === "windows" && remap) {
+    <div>
+      <table>
+        <thead>
+          <tr>
+            <th>Index</th>
+            <th>Search</th>
+            <th>Left Ctrl</th>
+            <th>Left Alt</th>
+            <th>Vivaldi to Fn</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of remap.configs; track row.index) {
+            <tr>
+              <td>{{ row.index }}</td>
+              <td>
+                <select [(ngModel)]="row.search">
+                  <option>NoDetect</option>
+                  <option>Enforce</option>
+                  <option>EnforceNot</option>
+                </select>
+              </td>
+              <td>
+                <select [(ngModel)]="row.left_ctrl">
+                  <option>NoDetect</option>
+                  <option>Enforce</option>
+                  <option>EnforceNot</option>
+                </select>
+              </td>
+              <td>
+                <select [(ngModel)]="row.left_alt">
+                  <option>NoDetect</option>
+                  <option>Enforce</option>
+                  <option>EnforceNot</option>
+                </select>
+              </td>
+              <td><input type="checkbox" [(ngModel)]="row.remap_vivaldi_to_fn" /></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <button type="button" (click)="saveRemap()">Save remap</button>
+      <button type="button" (click)="resetRemap()">Reset remap</button>
+    </div>
+  }
+</section>

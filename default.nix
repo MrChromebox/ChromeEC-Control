@@ -74,6 +74,17 @@ rustPlatform.buildRustPackage (finalAttrs: {
   buildAndTestSubdir = finalAttrs.cargoRoot;
   doCheck = false;
 
+  postInstall = ''
+    install -Dm644 src-tauri/linux/chrultrabook-tools.desktop \
+      $out/share/applications/chrultrabook-tools.desktop
+    install -Dm644 src-tauri/linux/99-chrultrabook-cros-ec.rules \
+      $out/lib/udev/rules.d/99-chrultrabook-cros-ec.rules
+    install -Dm755 src-tauri/linux/cbmem-helper \
+      $out/libexec/chrultrabook-tools/cbmem-helper
+    install -Dm644 src-tauri/linux/com.chrultrabook.tools.policy \
+      $out/share/polkit-1/actions/com.chrultrabook.tools.policy
+  '';
+
   meta = with lib; {
     description = "User-friendly configuration utility for Chromebooks running an alternate OS ";
     homepage = "https://github.com/death7654/Chrultrabook-Tools";

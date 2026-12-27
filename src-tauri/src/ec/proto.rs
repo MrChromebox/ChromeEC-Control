@@ -1,0 +1,527 @@
+//! Packed Chrome EC host-command layouts used by the allowlisted GUI surface.
+//! Structs follow chrome-ec / coreboot `ec_commands.h`.
+
+#![allow(dead_code)]
+
+pub const EC_CMD_HELLO: u16 = 0x0001;
+pub const EC_CMD_GET_VERSION: u16 = 0x0002;
+pub const EC_CMD_GET_CHIP_INFO: u16 = 0x0005;
+pub const EC_CMD_READ_MEMMAP: u16 = 0x0007;
+pub const EC_CMD_GET_CMD_VERSIONS: u16 = 0x0008;
+pub const EC_CMD_GET_PROTOCOL_INFO: u16 = 0x000B;
+pub const EC_CMD_GET_FEATURES: u16 = 0x000D;
+pub const EC_CMD_PWM_GET_FAN_TARGET_RPM: u16 = 0x0020;
+pub const EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT: u16 = 0x0022;
+pub const EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT: u16 = 0x0023;
+pub const EC_CMD_PWM_SET_FAN_DUTY: u16 = 0x0024;
+pub const EC_CMD_PWM_GET_FAN_DUTY: u16 = 0x0027;
+pub const EC_CMD_LIGHTBAR_CMD: u16 = 0x0028;
+pub const EC_CMD_LED_CONTROL: u16 = 0x0029;
+pub const EC_CMD_USB_CHARGE_SET_MODE: u16 = 0x0030;
+pub const EC_CMD_THERMAL_AUTO_FAN_CTRL: u16 = 0x0052;
+pub const EC_CMD_TEMP_SENSOR_GET_INFO: u16 = 0x0070;
+pub const EC_CMD_CHARGE_CONTROL: u16 = 0x0096;
+pub const EC_CMD_CONSOLE_SNAPSHOT: u16 = 0x0097;
+pub const EC_CMD_CONSOLE_READ: u16 = 0x0098;
+pub const EC_CMD_POWER_INFO: u16 = 0x009D;
+pub const EC_CMD_CHARGE_STATE: u16 = 0x00A0;
+pub const EC_CMD_CHARGE_CURRENT_LIMIT: u16 = 0x00A1;
+pub const EC_CMD_GET_PANIC_INFO: u16 = 0x00D3;
+pub const EC_CMD_USB_PD_PORTS: u16 = 0x0102;
+pub const EC_CMD_USB_PD_POWER_INFO: u16 = 0x0103;
+pub const EC_CMD_GET_CROS_BOARD_INFO: u16 = 0x011F;
+pub const EC_CMD_TYPEC_STATUS: u16 = 0x0133;
+pub const EC_CMD_RGBKBD: u16 = 0x013B;
+
+pub const EC_MEMMAP_TEMP_SENSOR: u8 = 0x00;
+pub const EC_MEMMAP_FAN: u8 = 0x10;
+pub const EC_MEMMAP_TEMP_SENSOR_B: u8 = 0x18;
+pub const EC_MEMMAP_THERMAL_VERSION: u8 = 0x23;
+pub const EC_MEMMAP_SWITCHES: u8 = 0x30;
+pub const EC_MEMMAP_BATT_VOLT: u8 = 0x40;
+pub const EC_MEMMAP_BATT_RATE: u8 = 0x44;
+pub const EC_MEMMAP_BATT_CAP: u8 = 0x48;
+pub const EC_MEMMAP_BATT_FLAG: u8 = 0x4c;
+pub const EC_MEMMAP_BATT_DCAP: u8 = 0x50;
+pub const EC_MEMMAP_BATT_LFCC: u8 = 0x58;
+pub const EC_MEMMAP_SIZE: usize = 255;
+pub const EC_MEMMAP_BATT_UNKNOWN: i32 = -1;
+
+pub const EC_BATT_FLAG_AC_PRESENT: u8 = 0x01;
+pub const EC_BATT_FLAG_BATT_PRESENT: u8 = 0x02;
+
+pub const EC_TEMP_SENSOR_ENTRIES: usize = 16;
+pub const EC_TEMP_SENSOR_B_ENTRIES: usize = 8;
+pub const EC_FAN_SPEED_ENTRIES: usize = 4;
+pub const EC_TEMP_SENSOR_NOT_PRESENT: u8 = 0xff;
+pub const EC_TEMP_SENSOR_ERROR: u8 = 0xfe;
+pub const EC_TEMP_SENSOR_NOT_POWERED: u8 = 0xfd;
+pub const EC_TEMP_SENSOR_NOT_CALIBRATED: u8 = 0xfc;
+pub const EC_FAN_SPEED_NOT_PRESENT: u16 = 0xffff;
+pub const EC_FAN_SPEED_STALLED: u16 = 0xfffe;
+
+pub const EC_FEATURE_PWM_FAN: u8 = 2;
+pub const EC_FEATURE_PWM_KEYB: u8 = 3;
+pub const EC_FEATURE_LIGHTBAR: u8 = 4;
+pub const EC_FEATURE_LED: u8 = 5;
+pub const EC_FEATURE_THERMAL: u8 = 10;
+pub const EC_FEATURE_CHARGER: u8 = 16;
+pub const EC_FEATURE_BATTERY: u8 = 17;
+pub const EC_FEATURE_USB_PD: u8 = 22;
+
+pub const EC_RGBKBD_SUBCMD_CLEAR: u8 = 1;
+pub const EC_RGBKBD_SUBCMD_DEMO: u8 = 2;
+pub const EC_RGBKBD_SUBCMD_SET_SCALE: u8 = 3;
+pub const EC_RGBKBD_SUBCMD_GET_CONFIG: u8 = 4;
+pub const EC_RGBKBD_TYPE_UNKNOWN: u8 = 0;
+
+pub const LIGHTBAR_CMD_VERSION: u8 = 12;
+pub const LIGHTBAR_CMD_GET_BRIGHTNESS: u8 = 13;
+
+pub const CHARGE_CONTROL_NORMAL: u32 = 0;
+pub const CHARGE_CONTROL_IDLE: u32 = 1;
+pub const CHARGE_CONTROL_DISCHARGE: u32 = 2;
+pub const EC_CHARGE_CONTROL_CMD_SET: u8 = 0;
+pub const EC_CHARGE_CONTROL_CMD_GET: u8 = 1;
+
+pub const CHARGE_STATE_CMD_GET_STATE: u8 = 0;
+pub const EC_AUTO_FAN_CONTROL_CMD_SET: u8 = 0;
+pub const EC_AUTO_FAN_CONTROL_CMD_GET: u8 = 1;
+
+pub const EC_LED_COLOR_COUNT: usize = 6;
+pub const EC_LED_FLAG_QUERY: u8 = 1;
+pub const EC_LED_FLAG_AUTO: u8 = 2;
+
+/// Host commands the GUI may send. Flash, reboot, GPIO, I2C, CBI write,
+/// battery cutoff, and raw passthrough stay off this list.
+pub const ALLOWED_COMMANDS: &[u16] = &[
+    EC_CMD_HELLO,
+    EC_CMD_GET_VERSION,
+    EC_CMD_GET_CHIP_INFO,
+    EC_CMD_READ_MEMMAP,
+    EC_CMD_GET_CMD_VERSIONS,
+    EC_CMD_GET_PROTOCOL_INFO,
+    EC_CMD_GET_FEATURES,
+    EC_CMD_PWM_GET_FAN_TARGET_RPM,
+    EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT,
+    EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT,
+    EC_CMD_PWM_SET_FAN_DUTY,
+    EC_CMD_PWM_GET_FAN_DUTY,
+    EC_CMD_LIGHTBAR_CMD,
+    EC_CMD_LED_CONTROL,
+    EC_CMD_USB_CHARGE_SET_MODE,
+    EC_CMD_THERMAL_AUTO_FAN_CTRL,
+    EC_CMD_TEMP_SENSOR_GET_INFO,
+    EC_CMD_CHARGE_CONTROL,
+    EC_CMD_CONSOLE_SNAPSHOT,
+    EC_CMD_CONSOLE_READ,
+    EC_CMD_POWER_INFO,
+    EC_CMD_CHARGE_STATE,
+    EC_CMD_CHARGE_CURRENT_LIMIT,
+    EC_CMD_GET_PANIC_INFO,
+    EC_CMD_USB_PD_PORTS,
+    EC_CMD_USB_PD_POWER_INFO,
+    EC_CMD_GET_CROS_BOARD_INFO,
+    EC_CMD_TYPEC_STATUS,
+    EC_CMD_RGBKBD,
+];
+
+pub fn command_allowed(cmd: u16) -> bool {
+    ALLOWED_COMMANDS.contains(&cmd)
+}
+
+pub fn feature_set(flags: [u32; 2], bit: u8) -> bool {
+    if bit < 32 {
+        flags[0] & (1 << bit) != 0
+    } else {
+        flags[1] & (1 << (bit - 32)) != 0
+    }
+}
+
+pub fn c_string(bytes: &[u8]) -> String {
+    let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+    String::from_utf8_lossy(&bytes[..end]).trim().to_string()
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsHello {
+    pub in_data: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseHello {
+    pub out_data: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseGetVersion {
+    pub version_string_ro: [u8; 32],
+    pub version_string_rw: [u8; 32],
+    pub reserved: [u8; 32],
+    pub current_image: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseChipInfo {
+    pub vendor: [u8; 32],
+    pub name: [u8; 32],
+    pub revision: [u8; 32],
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsReadMemmap {
+    pub offset: u8,
+    pub size: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsGetCmdVersionsV1 {
+    pub cmd: u16,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseGetCmdVersions {
+    pub version_mask: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseGetFeatures {
+    pub flags: [u32; 2],
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseProtocolInfo {
+    pub protocol_versions: u32,
+    pub max_request_packet_size: u16,
+    pub max_response_packet_size: u16,
+    pub flags: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseKeyboardBacklight {
+    pub percent: u8,
+    pub enabled: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsKeyboardBacklight {
+    pub percent: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsFanDutyV1 {
+    pub percent: u32,
+    pub fan_idx: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsFanDutyV0 {
+    pub percent: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsGetFanDuty {
+    pub fan_idx: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseGetFanRpm {
+    pub rpm: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseGetFanDuty {
+    pub percent: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsAutoFanV1 {
+    pub fan_idx: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsAutoFanV2 {
+    pub fan_idx: u8,
+    pub cmd: u8,
+    pub set_auto: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseAutoFan {
+    pub is_auto: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsTempSensorInfo {
+    pub id: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseTempSensorInfo {
+    pub sensor_name: [u8; 32],
+    pub sensor_type: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsChargeControl {
+    pub mode: u32,
+    pub cmd: u8,
+    pub flags: u8,
+    pub sustain_lower: i8,
+    pub sustain_upper: i8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseChargeControl {
+    pub mode: u32,
+    pub sustain_lower: i8,
+    pub sustain_upper: i8,
+    pub flags: u8,
+    pub reserved: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsChargeState {
+    pub cmd: u8,
+    pub param: u32,
+    pub value: u32,
+    pub chgnum: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseChargeState {
+    pub ac: i32,
+    pub chg_voltage: i32,
+    pub chg_current: i32,
+    pub chg_input_current: i32,
+    pub batt_state_of_charge: i32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsCurrentLimit {
+    pub limit: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponsePowerInfoV1 {
+    pub system_power_source: u8,
+    pub battery_soc: u8,
+    pub ac_adapter_100pct: u8,
+    pub ac_adapter_10ms: u8,
+    pub battery_1cd: u8,
+    pub rop_avg: u8,
+    pub rop_peak: u8,
+    pub nominal_charger_eff: u8,
+    pub rop_avg_eff: u8,
+    pub rop_peak_eff: u8,
+    pub soc_avg_eff: u8,
+    pub soc_peak_eff: u8,
+    pub batt_dbpt_support_level: u8,
+    pub batt_dbpt_max_peak_power: u8,
+    pub batt_dbpt_sus_peak_power: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct RgbS {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct EcParamsRgbkbd {
+    pub subcmd: u8,
+    pub payload: [u8; 4],
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseRgbkbd {
+    pub rgbkbd_type: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseUsbPdPorts {
+    pub num_ports: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsUsbPdPowerInfo {
+    pub port: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct UsbChgMeasures {
+    pub voltage_max: u16,
+    pub voltage_now: u16,
+    pub current_max: u16,
+    pub current_lim: u16,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseUsbPdPowerInfo {
+    pub role: u8,
+    pub chg_type: u8,
+    pub dualrole: u8,
+    pub reserved1: u8,
+    pub meas: UsbChgMeasures,
+    pub max_power: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsTypecStatus {
+    pub port: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseTypecStatus {
+    pub pd_enabled: u8,
+    pub dev_connected: u8,
+    pub sop_connected: u8,
+    pub source_cap_count: u8,
+    pub power_role: u8,
+    pub data_role: u8,
+    pub vconn_role: u8,
+    pub sink_cap_count: u8,
+    pub polarity: u8,
+    pub cc_state: u8,
+    pub dp_pin: u8,
+    pub mux_state: u8,
+    pub tc_state: [u8; 32],
+    pub events: u32,
+    pub sop_revision: u16,
+    pub sop_prime_revision: u16,
+    pub source_cap_pdos: [u32; 7],
+    pub sink_cap_pdos: [u32; 7],
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsGetCbi {
+    pub tag: u32,
+    pub flag: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsLedControl {
+    pub led_id: u8,
+    pub flags: u8,
+    pub brightness: [u8; EC_LED_COLOR_COUNT],
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseLedControl {
+    pub brightness_range: [u8; EC_LED_COLOR_COUNT],
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsConsoleReadV1 {
+    pub subcmd: u8,
+}
+
+pub fn as_bytes<T>(value: &T) -> &[u8] {
+    unsafe {
+        std::slice::from_raw_parts((value as *const T) as *const u8, std::mem::size_of::<T>())
+    }
+}
+
+pub fn from_bytes<T: Copy + Default>(bytes: &[u8]) -> Result<T, String> {
+    if bytes.len() < std::mem::size_of::<T>() {
+        return Err(format!(
+            "EC response too short: got {}, need {}",
+            bytes.len(),
+            std::mem::size_of::<T>()
+        ));
+    }
+    let mut value = T::default();
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            bytes.as_ptr(),
+            (&mut value as *mut T) as *mut u8,
+            std::mem::size_of::<T>(),
+        );
+    }
+    Ok(value)
+}
+
+pub fn version_supported(mask: u32, version: u32) -> bool {
+    mask & (1 << version) != 0
+}
+
+pub const CBI_TAGS: &[(u32, &str)] = &[
+    (0, "Board version"),
+    (1, "OEM ID"),
+    (2, "SKU ID"),
+    (3, "DRAM part number"),
+    (4, "OEM name"),
+    (5, "Model ID"),
+    (6, "Firmware configuration"),
+    (7, "PCB vendor"),
+    (8, "SSFC"),
+    (9, "Rework ID"),
+    (10, "Factory calibration data"),
+    (11, "Common control"),
+    (12, "Battery config"),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowlist_blocks_flash_and_reboot() {
+        assert!(!command_allowed(0x0012));
+        assert!(!command_allowed(0x00D2));
+        assert!(!command_allowed(0x0120));
+        assert!(!command_allowed(0x0099));
+        assert!(command_allowed(EC_CMD_HELLO));
+        assert!(command_allowed(EC_CMD_CHARGE_CONTROL));
+    }
+
+    #[test]
+    fn feature_bits() {
+        assert!(feature_set(
+            [1 << EC_FEATURE_PWM_FAN, 0],
+            EC_FEATURE_PWM_FAN
+        ));
+        assert!(!feature_set([0, 0], EC_FEATURE_BATTERY));
+    }
+}

@@ -1,0 +1,21 @@
+.card {
+  background: #222224;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+button, select {
+  background: #2e2e30;
+  color: #fff;
+  border: 1px solid #444;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-right: 8px;
+}
+pre {
+  white-space: pre-wrap;
+  background: #111;
+  padding: 12px;
+  border-radius: 8px;
+  min-height: 180px;
+}

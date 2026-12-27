@@ -1,0 +1,1559 @@
+use super::proto::*;
+use crate::execute;
+use serde::{Deserialize, Serialize};
+
+#[cfg(target_os = "linux")]
+use super::linux::LinuxEc;
+#[cfg(windows)]
+use super::windows::WindowsEc;
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct TempReading {
+    pub name: String,
+    pub celsius: Option<i16>,
+    pub status: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct FanReading {
+    pub index: u8,
+    pub rpm: Option<u16>,
+    pub target_rpm: Option<u32>,
+    pub duty: Option<u8>,
+    pub auto: Option<bool>,
+    pub mode: String,
+    pub status: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct ChargeControl {
+    pub supported: bool,
+    pub version: u8,
+    pub mode: String,
+    pub sustain_enabled: bool,
+    pub lower: i8,
+    pub upper: i8,
+    pub flags: u8,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct BatteryStatus {
+    pub present: bool,
+    pub ac: bool,
+    pub soc: i32,
+    pub voltage_mv: i32,
+    pub current_ma: i32,
+    pub adapter_watts: Option<u8>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct UsbPortStatus {
+    pub port: u8,
+    pub connected: bool,
+    pub power_role: String,
+    pub data_role: String,
+    pub tc_state: String,
+    pub voltage_mv: u16,
+    pub current_ma: u16,
+    pub max_power_mw: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct CbiEntry {
+    pub tag: u32,
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct Capabilities {
+    pub connected: bool,
+    pub transport: String,
+    pub board: String,
+    pub version_ro: String,
+    pub version_rw: String,
+    pub current_image: String,
+    pub chip: String,
+    pub fans: bool,
+    pub fan_count: u8,
+    pub keyboard_backlight: bool,
+    pub rgb: bool,
+    pub rgb_type: String,
+    pub battery: bool,
+    pub charger: bool,
+    pub usb_pd: bool,
+    pub led: bool,
+    pub lightbar: bool,
+    pub thermal: bool,
+    pub charge_control: bool,
+    pub charge_control_version: u8,
+    pub activity_light: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct StatusSnapshot {
+    pub temps: Vec<TempReading>,
+    pub max_temp: Option<i16>,
+    pub fans: Vec<FanReading>,
+    pub keyboard_backlight: Option<u8>,
+    pub battery: BatteryStatus,
+    pub charge: ChargeControl,
+}
+
+pub enum Transport {
+    #[cfg(target_os = "linux")]
+    Linux(LinuxEc),
+    #[cfg(windows)]
+    Windows(WindowsEc),
+    Ectool,
+}
+
+pub struct EcClient {
+    pub transport: Transport,
+}
+
+impl EcClient {
+    pub fn connect() -> Result<Self, String> {
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(dev) = LinuxEc::open() {
+                let client = Self {
+                    transport: Transport::Linux(dev),
+                };
+                if client.alive() {
+                    return Ok(client);
+                }
+            }
+        }
+        #[cfg(windows)]
+        {
+            if let Ok(dev) = WindowsEc::open() {
+                let client = Self {
+                    transport: Transport::Windows(dev),
+                };
+                if client.alive() {
+                    return Ok(client);
+                }
+            }
+        }
+        let client = Self {
+            transport: Transport::Ectool,
+        };
+        client.hello()?;
+        Ok(client)
+    }
+
+    pub fn alive(&self) -> bool {
+        self.hello().is_ok() || self.version_ok()
+    }
+
+    fn is_native(&self) -> bool {
+        match &self.transport {
+            #[cfg(target_os = "linux")]
+            Transport::Linux(_) => true,
+            #[cfg(windows)]
+            Transport::Windows(_) => true,
+            Transport::Ectool => false,
+        }
+    }
+
+    fn cmd(
+        &self,
+        version: u32,
+        command: u16,
+        out: &[u8],
+        insize: usize,
+    ) -> Result<Vec<u8>, String> {
+        if !command_allowed(command) {
+            return Err("Forbidden EC command".into());
+        }
+        match &self.transport {
+            #[cfg(target_os = "linux")]
+            Transport::Linux(dev) => dev.command(version, command, out, insize),
+            #[cfg(windows)]
+            Transport::Windows(dev) => dev.command(version, command, out, insize),
+            Transport::Ectool => Err("Raw host commands require the native transport".into()),
+        }
+    }
+
+    fn memmap(&self, offset: u8, size: u8) -> Result<Vec<u8>, String> {
+        match &self.transport {
+            #[cfg(target_os = "linux")]
+            Transport::Linux(dev) => dev.read_memmap(offset, size),
+            #[cfg(windows)]
+            Transport::Windows(dev) => dev.read_memmap(offset, size),
+            Transport::Ectool => Err("memmap requires native transport".into()),
+        }
+    }
+
+    fn cmd_versions(&self, command: u16) -> u32 {
+        let params = EcParamsGetCmdVersionsV1 { cmd: command };
+        self.cmd(
+            1,
+            EC_CMD_GET_CMD_VERSIONS,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseGetCmdVersions>(),
+        )
+        .ok()
+        .and_then(|bytes| from_bytes::<EcResponseGetCmdVersions>(&bytes).ok())
+        .map(|resp| resp.version_mask)
+        .unwrap_or(0)
+    }
+
+    fn highest_version(&self, command: u16, max: u32) -> Option<u32> {
+        let mask = self.cmd_versions(command);
+        (0..=max).rev().find(|ver| version_supported(mask, *ver))
+    }
+
+    pub fn hello(&self) -> Result<(), String> {
+        if self.is_native() {
+            let mut last = String::from("EC hello failed");
+            for _ in 0..3 {
+                match self.hello_once() {
+                    Ok(()) => return Ok(()),
+                    Err(err) => last = err,
+                }
+            }
+            if self.version_ok() {
+                Ok(())
+            } else {
+                Err(last)
+            }
+        } else {
+            ectool_hello()
+        }
+    }
+
+    fn hello_once(&self) -> Result<(), String> {
+        let params = EcParamsHello {
+            in_data: 0xa0b0c0d0,
+        };
+        let bytes = self.cmd(
+            0,
+            EC_CMD_HELLO,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseHello>(),
+        )?;
+        let resp: EcResponseHello = from_bytes(&bytes)?;
+        if resp.out_data == 0xa0b0c0d0u32.wrapping_add(0x01020304) {
+            Ok(())
+        } else {
+            Err("EC hello mismatch".into())
+        }
+    }
+
+    fn version_ok(&self) -> bool {
+        self.cmd(
+            0,
+            EC_CMD_GET_VERSION,
+            &[],
+            std::mem::size_of::<EcResponseGetVersion>(),
+        )
+        .ok()
+        .and_then(|bytes| from_bytes::<EcResponseGetVersion>(&bytes).ok())
+        .map(|ver| {
+            !c_string(&ver.version_string_ro).is_empty()
+                || !c_string(&ver.version_string_rw).is_empty()
+        })
+        .unwrap_or(false)
+    }
+
+    pub fn transport_name(&self) -> &'static str {
+        match &self.transport {
+            #[cfg(target_os = "linux")]
+            Transport::Linux(_) => "linux-cros-ec",
+            #[cfg(windows)]
+            Transport::Windows(_) => "windows-cros-ec",
+            Transport::Ectool => "ectool",
+        }
+    }
+
+    pub fn probe(&self) -> Capabilities {
+        let mut caps = Capabilities {
+            connected: self.alive(),
+            transport: self.transport_name().into(),
+            board: board_name(),
+            activity_light: crate::activity_light::present(),
+            ..Default::default()
+        };
+        if !caps.connected {
+            return caps;
+        }
+
+        match &self.transport {
+            _ if self.is_native() => {
+                if let Ok(bytes) = self.cmd(
+                    0,
+                    EC_CMD_GET_VERSION,
+                    &[],
+                    std::mem::size_of::<EcResponseGetVersion>(),
+                ) {
+                    if let Ok(ver) = from_bytes::<EcResponseGetVersion>(&bytes) {
+                        caps.version_ro = c_string(&ver.version_string_ro);
+                        caps.version_rw = c_string(&ver.version_string_rw);
+                        caps.current_image = match ver.current_image {
+                            1 => "RO".into(),
+                            2 => "RW".into(),
+                            other => format!("image {other}"),
+                        };
+                    }
+                }
+                if let Ok(bytes) = self.cmd(
+                    0,
+                    EC_CMD_GET_CHIP_INFO,
+                    &[],
+                    std::mem::size_of::<EcResponseChipInfo>(),
+                ) {
+                    if let Ok(chip) = from_bytes::<EcResponseChipInfo>(&bytes) {
+                        caps.chip = format!(
+                            "{} {} {}",
+                            c_string(&chip.vendor),
+                            c_string(&chip.name),
+                            c_string(&chip.revision)
+                        );
+                    }
+                }
+                // Newer ECs report capabilities through GET_FEATURES. Older
+                // firmware may lack that command, so fall back to direct tests
+                // the same way coreboot chromeec/ec.c does.
+                let features = self.get_features();
+                caps.fans = self.feature_or(features, EC_FEATURE_PWM_FAN, || self.fan_read_test());
+                caps.keyboard_backlight = self.feature_or(features, EC_FEATURE_PWM_KEYB, || {
+                    self.cmd(
+                        0,
+                        EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT,
+                        &[],
+                        std::mem::size_of::<EcResponseKeyboardBacklight>(),
+                    )
+                    .is_ok()
+                });
+                caps.lightbar = self.feature_or(features, EC_FEATURE_LIGHTBAR, || {
+                    self.cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_VERSION], 8)
+                        .is_ok()
+                        || self
+                            .cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_GET_BRIGHTNESS], 1)
+                            .is_ok()
+                });
+                caps.led = self.feature_or(features, EC_FEATURE_LED, || {
+                    let params = EcParamsLedControl {
+                        led_id: 1,
+                        flags: EC_LED_FLAG_QUERY,
+                        brightness: [0; EC_LED_COLOR_COUNT],
+                    };
+                    self.cmd(1, EC_CMD_LED_CONTROL, as_bytes(&params), EC_LED_COLOR_COUNT)
+                        .is_ok()
+                        || self
+                            .cmd(0, EC_CMD_LED_CONTROL, as_bytes(&params), EC_LED_COLOR_COUNT)
+                            .is_ok()
+                });
+                caps.thermal = self.feature_or(features, EC_FEATURE_THERMAL, || {
+                    !self.temps_native().is_empty()
+                });
+                caps.charger = self.feature_or(features, EC_FEATURE_CHARGER, || {
+                    self.cmd(
+                        0,
+                        EC_CMD_POWER_INFO,
+                        &[],
+                        std::mem::size_of::<EcResponsePowerInfoV1>(),
+                    )
+                    .is_ok()
+                        || self.charge_state_ok()
+                });
+                caps.battery =
+                    self.feature_or(features, EC_FEATURE_BATTERY, || self.charge_state_ok());
+                // Chromebook USB-C ports imply PD. Presence comes from
+                // EC_CMD_USB_PD_PORTS so the USB-C page can appear when
+                // the EC reports at least one port.
+                caps.usb_pd = self.pd_port_count() > 0;
+                if let Ok(bytes) = self.cmd(0, EC_CMD_RGBKBD, &[EC_RGBKBD_SUBCMD_GET_CONFIG], 1) {
+                    let rgb_type = bytes.first().copied().unwrap_or(0);
+                    if rgb_type != EC_RGBKBD_TYPE_UNKNOWN {
+                        caps.rgb = true;
+                        caps.rgb_type = rgb_type_name(rgb_type);
+                    }
+                }
+                if let Some(ver) = self.highest_version(EC_CMD_CHARGE_CONTROL, 3) {
+                    caps.charge_control = ver >= 1;
+                    caps.charge_control_version = ver as u8;
+                }
+            }
+            Transport::Ectool => {
+                if let Ok(text) = execute::run_ectool(&["version"]) {
+                    caps.version_ro = capture_line(&text, "RO version:");
+                    caps.version_rw = capture_line(&text, "RW version:");
+                    caps.current_image = capture_line(&text, "Firmware copy:");
+                }
+                if let Ok(text) = execute::run_ectool(&["chipinfo"]) {
+                    caps.chip = text.replace('\n', " ");
+                }
+                caps.fans = execute::run_ectool(&["pwmgetfanrpm", "all"])
+                    .map(|t| t.contains("Fan"))
+                    .unwrap_or(false);
+                caps.keyboard_backlight = execute::run_ectool(&["pwmgetkblight"])
+                    .map(|t| {
+                        t.to_lowercase().contains("percent")
+                            || t.to_lowercase().contains("disabled")
+                    })
+                    .unwrap_or(false);
+                if let Ok(text) = execute::run_ectool(&["rgbkbd", "getconfig"]) {
+                    let rgb_type = text.split(':').nth(1).unwrap_or("").trim().to_string();
+                    if !rgb_type.is_empty() && !rgb_type.eq_ignore_ascii_case("unknown") {
+                        caps.rgb = true;
+                        caps.rgb_type = rgb_type;
+                    }
+                }
+                caps.battery = execute::run_ectool(&["battery"]).is_ok();
+                caps.charger = caps.battery;
+                caps.usb_pd = execute::run_ectool(&["pdports"])
+                    .map(|t| t.to_lowercase().contains("port"))
+                    .unwrap_or_else(|_| execute::run_ectool(&["pdlog"]).is_ok());
+                caps.thermal = true;
+                if let Ok(text) = execute::run_ectool(&["chargecontrol"]) {
+                    caps.charge_control = text.to_lowercase().contains("charge mode");
+                    caps.charge_control_version = if text.contains('~') { 2 } else { 1 };
+                }
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+        caps.fan_count = self.fans().len() as u8;
+        if !caps.fans && caps.fan_count > 0 && (!self.is_native() || self.get_features().is_none())
+        {
+            caps.fans = true;
+        }
+        caps
+    }
+
+    fn get_features(&self) -> Option<[u32; 2]> {
+        self.cmd(
+            0,
+            EC_CMD_GET_FEATURES,
+            &[],
+            std::mem::size_of::<EcResponseGetFeatures>(),
+        )
+        .ok()
+        .and_then(|bytes| from_bytes::<EcResponseGetFeatures>(&bytes).ok())
+        .map(|feat| feat.flags)
+    }
+
+    fn feature_or(
+        &self,
+        features: Option<[u32; 2]>,
+        bit: u8,
+        fallback: impl FnOnce() -> bool,
+    ) -> bool {
+        match features {
+            Some(flags) => feature_set(flags, bit),
+            None => fallback(),
+        }
+    }
+
+    fn fan_read_test(&self) -> bool {
+        let params = EcParamsGetFanDuty { fan_idx: 0 };
+        self.cmd(
+            0,
+            EC_CMD_PWM_GET_FAN_TARGET_RPM,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseGetFanRpm>(),
+        )
+        .is_ok()
+    }
+
+    fn charge_state_ok(&self) -> bool {
+        self.charge_state().is_some() || self.battery_memmap().present
+    }
+
+    fn pd_port_count(&self) -> u8 {
+        self.cmd(0, EC_CMD_USB_PD_PORTS, &[], 1)
+            .ok()
+            .and_then(|bytes| bytes.first().copied())
+            .unwrap_or(0)
+    }
+
+    pub fn temps(&self) -> Vec<TempReading> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let native = self.temps_native();
+                if native.is_empty() {
+                    #[cfg(target_os = "linux")]
+                    {
+                        return super::sysfs::temps();
+                    }
+                }
+                native
+            }
+            Transport::Ectool => {
+                let parsed = parse_ectool_temps();
+                #[cfg(target_os = "linux")]
+                if parsed.is_empty() {
+                    return super::sysfs::temps();
+                }
+                parsed
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    fn temps_native(&self) -> Vec<TempReading> {
+        let thermal_ver = self
+            .memmap(EC_MEMMAP_THERMAL_VERSION, 1)
+            .ok()
+            .and_then(|b| b.first().copied())
+            .unwrap_or(0);
+        let mut raw = self.memmap(EC_MEMMAP_TEMP_SENSOR, 16).unwrap_or_default();
+        if thermal_ver >= 2 {
+            raw.extend(self.memmap(EC_MEMMAP_TEMP_SENSOR_B, 8).unwrap_or_default());
+        }
+        raw.into_iter()
+            .enumerate()
+            .filter_map(|(id, value)| {
+                if value == EC_TEMP_SENSOR_NOT_PRESENT {
+                    return None;
+                }
+                let name = self.temp_name(id as u8);
+                let (celsius, status) = match value {
+                    EC_TEMP_SENSOR_ERROR => (None, "error".into()),
+                    EC_TEMP_SENSOR_NOT_POWERED => (None, "not powered".into()),
+                    EC_TEMP_SENSOR_NOT_CALIBRATED => (None, "not calibrated".into()),
+                    v => (Some(v as i16 - 73), "ok".into()), // Kelvin-200 minus 273 = C
+                };
+                // EC memmap stores Kelvin-200, so Celsius = value - 73?
+                // 0°C = 273K, stored as 73. Yes: celsius = value - 73?
+                // Wait: Kelvin-200: 0C = 273-200 = 73. celsius = stored - 73. Correct.
+                Some(TempReading {
+                    name,
+                    celsius,
+                    status,
+                })
+            })
+            .collect()
+    }
+
+    fn temp_name(&self, id: u8) -> String {
+        let params = EcParamsTempSensorInfo { id };
+        self.cmd(
+            0,
+            EC_CMD_TEMP_SENSOR_GET_INFO,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseTempSensorInfo>(),
+        )
+        .ok()
+        .and_then(|bytes| from_bytes::<EcResponseTempSensorInfo>(&bytes).ok())
+        .map(|info| c_string(&info.sensor_name))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("sensor{id}"))
+    }
+
+    pub fn fans(&self) -> Vec<FanReading> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let native = self.fans_native();
+                if native.is_empty() {
+                    #[cfg(target_os = "linux")]
+                    {
+                        return super::sysfs::fans();
+                    }
+                }
+                native
+            }
+            Transport::Ectool => {
+                let parsed = parse_ectool_fans();
+                #[cfg(target_os = "linux")]
+                if parsed.is_empty() {
+                    return super::sysfs::fans();
+                }
+                parsed
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    fn fans_native(&self) -> Vec<FanReading> {
+        let raw = self.memmap(EC_MEMMAP_FAN, 8).unwrap_or_default();
+        let auto_ver = self.highest_version(EC_CMD_THERMAL_AUTO_FAN_CTRL, 2);
+        let duty_ver = self.highest_version(EC_CMD_PWM_GET_FAN_DUTY, 0);
+        (0..EC_FAN_SPEED_ENTRIES)
+            .filter_map(|idx| {
+                let off = idx * 2;
+                if raw.len() < off + 2 {
+                    return None;
+                }
+                let rpm = u16::from_le_bytes([raw[off], raw[off + 1]]);
+                if rpm == EC_FAN_SPEED_NOT_PRESENT {
+                    return None;
+                }
+                let status = if rpm == EC_FAN_SPEED_STALLED {
+                    "stalled"
+                } else if rpm == 0 {
+                    "stopped"
+                } else {
+                    "spinning"
+                };
+                let auto = auto_ver.and_then(|ver| {
+                    if ver >= 2 {
+                        self.fan_is_auto(idx as u8).ok()
+                    } else if ver >= 1 {
+                        self.fan_is_auto_v1(idx as u8).ok()
+                    } else {
+                        None
+                    }
+                });
+                let target_rpm = self.fan_target_rpm(idx as u8).ok();
+                let duty = duty_ver.and_then(|_| self.fan_duty(idx as u8).ok());
+                let mode = if auto == Some(true) || target_rpm.is_some() {
+                    "RPM"
+                } else {
+                    "duty"
+                };
+                Some(FanReading {
+                    index: idx as u8,
+                    rpm: Some(rpm),
+                    target_rpm,
+                    duty,
+                    auto,
+                    mode: mode.into(),
+                    status: status.into(),
+                })
+            })
+            .collect()
+    }
+
+    fn fan_duty(&self, idx: u8) -> Result<u8, String> {
+        let params = EcParamsGetFanDuty { fan_idx: idx };
+        let bytes = self.cmd(
+            0,
+            EC_CMD_PWM_GET_FAN_DUTY,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseGetFanDuty>(),
+        )?;
+        Ok(from_bytes::<EcResponseGetFanDuty>(&bytes)?.percent.min(100) as u8)
+    }
+
+    fn fan_is_auto(&self, idx: u8) -> Result<bool, String> {
+        let params = EcParamsAutoFanV2 {
+            fan_idx: idx,
+            cmd: EC_AUTO_FAN_CONTROL_CMD_GET,
+            set_auto: 0,
+        };
+        let bytes = self.cmd(2, EC_CMD_THERMAL_AUTO_FAN_CTRL, as_bytes(&params), 1)?;
+        Ok(bytes.first().copied().unwrap_or(0) != 0)
+    }
+
+    fn fan_is_auto_v1(&self, idx: u8) -> Result<bool, String> {
+        let params = EcParamsAutoFanV1 { fan_idx: idx };
+        let bytes = self.cmd(1, EC_CMD_THERMAL_AUTO_FAN_CTRL, as_bytes(&params), 1)?;
+        Ok(bytes.first().copied().unwrap_or(0) != 0)
+    }
+
+    fn fan_target_rpm(&self, idx: u8) -> Result<u32, String> {
+        let params = EcParamsGetFanDuty { fan_idx: idx };
+        let bytes = self
+            .cmd(
+                1,
+                EC_CMD_PWM_GET_FAN_TARGET_RPM,
+                as_bytes(&params),
+                std::mem::size_of::<EcResponseGetFanRpm>(),
+            )
+            .or_else(|_| {
+                self.cmd(
+                    0,
+                    EC_CMD_PWM_GET_FAN_TARGET_RPM,
+                    as_bytes(&params),
+                    std::mem::size_of::<EcResponseGetFanRpm>(),
+                )
+            })
+            .or_else(|_| {
+                self.cmd(
+                    0,
+                    EC_CMD_PWM_GET_FAN_TARGET_RPM,
+                    &[],
+                    std::mem::size_of::<EcResponseGetFanRpm>(),
+                )
+            })?;
+        Ok(from_bytes::<EcResponseGetFanRpm>(&bytes)?.rpm)
+    }
+
+    pub fn set_fan_auto(&self) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                self.cmd(0, EC_CMD_THERMAL_AUTO_FAN_CTRL, &[], 0)?;
+                Ok(())
+            }
+            Transport::Ectool => execute::run_ectool(&["autofanctrl"]).map(|_| ()),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_fan_duty(&self, percent: u8) -> Result<(), String> {
+        let percent = percent.min(100);
+        match &self.transport {
+            _ if self.is_native() => {
+                if self.highest_version(EC_CMD_PWM_SET_FAN_DUTY, 1) == Some(1) {
+                    for fan in self.fans() {
+                        let params = EcParamsFanDutyV1 {
+                            percent: percent as u32,
+                            fan_idx: fan.index,
+                        };
+                        self.cmd(1, EC_CMD_PWM_SET_FAN_DUTY, as_bytes(&params), 0)?;
+                    }
+                } else {
+                    let params = EcParamsFanDutyV0 {
+                        percent: percent as u32,
+                    };
+                    self.cmd(0, EC_CMD_PWM_SET_FAN_DUTY, as_bytes(&params), 0)?;
+                }
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["fanduty", &percent.to_string()]).map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn keyboard_backlight(&self) -> Option<u8> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let native = self
+                    .cmd(
+                        0,
+                        EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT,
+                        &[],
+                        std::mem::size_of::<EcResponseKeyboardBacklight>(),
+                    )
+                    .ok()
+                    .and_then(|bytes| from_bytes::<EcResponseKeyboardBacklight>(&bytes).ok())
+                    .and_then(|resp| {
+                        if resp.enabled == 1 {
+                            Some(resp.percent)
+                        } else {
+                            None
+                        }
+                    });
+                #[cfg(target_os = "linux")]
+                {
+                    native.or_else(super::sysfs::keyboard_backlight)
+                }
+                #[cfg(not(target_os = "linux"))]
+                {
+                    native
+                }
+            }
+            Transport::Ectool => execute::run_ectool(&["pwmgetkblight"])
+                .ok()
+                .and_then(|text| text.split_whitespace().last().and_then(|v| v.parse().ok()))
+                .or_else(|| {
+                    #[cfg(target_os = "linux")]
+                    {
+                        super::sysfs::keyboard_backlight()
+                    }
+                    #[cfg(not(target_os = "linux"))]
+                    None
+                }),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_keyboard_backlight(&self, percent: u8) -> Result<(), String> {
+        let percent = percent.min(100);
+        match &self.transport {
+            _ if self.is_native() => {
+                let params = EcParamsKeyboardBacklight { percent };
+                self.cmd(0, EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT, as_bytes(&params), 0)?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["pwmsetkblight", &percent.to_string()]).map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_rgb_clear(&self, rgb: u32) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let payload = [
+                    EC_RGBKBD_SUBCMD_CLEAR,
+                    ((rgb >> 16) & 0xff) as u8,
+                    ((rgb >> 8) & 0xff) as u8,
+                    (rgb & 0xff) as u8,
+                ];
+                self.cmd(0, EC_CMD_RGBKBD, &payload, 1)?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["rgbkbd", "clear", &format!("0x{rgb:06x}")]).map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_rgb_demo(&self, demo: u8) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let payload = [EC_RGBKBD_SUBCMD_DEMO, demo];
+                self.cmd(0, EC_CMD_RGBKBD, &payload, 1)?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["rgbkbd", "demo", &demo.to_string()]).map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_rgb_brightness(&self, percent: u8) -> Result<(), String> {
+        let scale = ((percent.min(100) as u16 * 255) / 100) as u8;
+        match &self.transport {
+            _ if self.is_native() => {
+                // SET_SCALE for key 0 with uniform scale; boards vary, so also try demo-independent clear path.
+                let mut payload = [0u8; 5];
+                payload[0] = EC_RGBKBD_SUBCMD_SET_SCALE;
+                payload[1] = 0;
+                payload[2] = scale;
+                payload[3] = scale;
+                payload[4] = scale;
+                let _ = self.cmd(0, EC_CMD_RGBKBD, &payload, 1);
+                Ok(())
+            }
+            Transport::Ectool => {
+                let packed = ((scale as u32) << 16) | ((scale as u32) << 8) | scale as u32;
+                execute::run_ectool(&["rgbkbd", "scale", "0", &format!("0x{packed:06x}")])
+                    .map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn charge_control(&self) -> ChargeControl {
+        match &self.transport {
+            _ if self.is_native() => self.charge_native(),
+            Transport::Ectool => parse_ectool_charge(),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    fn charge_native(&self) -> ChargeControl {
+        let Some(version) = self.highest_version(EC_CMD_CHARGE_CONTROL, 3) else {
+            return ChargeControl::default();
+        };
+        if version < 2 {
+            return ChargeControl {
+                supported: true,
+                version: version as u8,
+                mode: "unknown".into(),
+                ..Default::default()
+            };
+        }
+        let params = EcParamsChargeControl {
+            cmd: EC_CHARGE_CONTROL_CMD_GET,
+            ..Default::default()
+        };
+        match self.cmd(
+            version,
+            EC_CMD_CHARGE_CONTROL,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseChargeControl>(),
+        ) {
+            Ok(bytes) => {
+                if let Ok(resp) = from_bytes::<EcResponseChargeControl>(&bytes) {
+                    ChargeControl {
+                        supported: true,
+                        version: version as u8,
+                        mode: charge_mode_name(resp.mode),
+                        sustain_enabled: resp.sustain_lower >= 0 && resp.sustain_upper >= 0,
+                        lower: resp.sustain_lower,
+                        upper: resp.sustain_upper,
+                        flags: resp.flags,
+                    }
+                } else {
+                    ChargeControl::default()
+                }
+            }
+            Err(_) => ChargeControl::default(),
+        }
+    }
+
+    pub fn set_charge_mode(&self, mode: &str) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let version = self
+                    .highest_version(EC_CMD_CHARGE_CONTROL, 3)
+                    .ok_or("Charge control is not supported")?;
+                let params = EcParamsChargeControl {
+                    mode: match mode {
+                        "idle" => CHARGE_CONTROL_IDLE,
+                        "discharge" => CHARGE_CONTROL_DISCHARGE,
+                        _ => CHARGE_CONTROL_NORMAL,
+                    },
+                    cmd: EC_CHARGE_CONTROL_CMD_SET,
+                    sustain_lower: -1,
+                    sustain_upper: -1,
+                    ..Default::default()
+                };
+                self.cmd(version, EC_CMD_CHARGE_CONTROL, as_bytes(&params), 0)?;
+                Ok(())
+            }
+            Transport::Ectool => execute::run_ectool(&["chargecontrol", mode]).map(|_| ()),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_charge_limits(&self, lower: i8, upper: i8) -> Result<(), String> {
+        let (lower, upper) = crate::custom_fan::validate_charge_limits(lower, upper)?;
+        match &self.transport {
+            _ if self.is_native() => {
+                let version = self
+                    .highest_version(EC_CMD_CHARGE_CONTROL, 3)
+                    .ok_or("Charge control is not supported")?;
+                if version < 2 {
+                    return Err("Battery sustainer requires charge control v2+".into());
+                }
+                let params = EcParamsChargeControl {
+                    mode: CHARGE_CONTROL_NORMAL,
+                    cmd: EC_CHARGE_CONTROL_CMD_SET,
+                    flags: 0,
+                    sustain_lower: lower,
+                    sustain_upper: upper,
+                };
+                self.cmd(version, EC_CMD_CHARGE_CONTROL, as_bytes(&params), 0)?;
+                Ok(())
+            }
+            Transport::Ectool => execute::run_ectool(&[
+                "chargecontrol",
+                "normal",
+                &lower.to_string(),
+                &upper.to_string(),
+            ])
+            .map(|_| ()),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_charge_current(&self, milliamps: u32) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let params = EcParamsCurrentLimit { limit: milliamps };
+                self.cmd(0, EC_CMD_CHARGE_CURRENT_LIMIT, as_bytes(&params), 0)?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["chargecurrentlimit", &milliamps.to_string()]).map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn battery(&self) -> BatteryStatus {
+        match &self.transport {
+            _ if self.is_native() => self.battery_native(),
+            Transport::Ectool => {
+                let parsed = parse_ectool_battery();
+                #[cfg(target_os = "linux")]
+                if !parsed.present {
+                    return super::sysfs::battery();
+                }
+                parsed
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    fn battery_native(&self) -> BatteryStatus {
+        let mut status = self.battery_memmap();
+        if let Some(resp) = self.charge_state() {
+            let charge_looks_live =
+                resp.chg_voltage > 0 || resp.batt_state_of_charge > 0 || resp.ac != 0;
+            if charge_looks_live {
+                status.present = true;
+                status.ac = resp.ac != 0 || status.ac;
+                if resp.batt_state_of_charge > 0 || status.soc == 0 {
+                    status.soc = resp.batt_state_of_charge;
+                }
+                status.voltage_mv = resp.chg_voltage;
+                status.current_ma = resp.chg_current;
+            }
+        }
+        if let Some(info) = self.power_info() {
+            if info.ac_adapter_100pct > 0 {
+                status.adapter_watts = Some(info.ac_adapter_100pct);
+            }
+            if status.soc == 0 && info.battery_soc > 0 {
+                status.soc = info.battery_soc as i32;
+            }
+            if info.system_power_source == 2 || info.system_power_source == 3 {
+                status.ac = true;
+            }
+            if info.battery_soc > 0
+                || info.system_power_source == 1
+                || info.system_power_source == 3
+            {
+                status.present = true;
+            }
+        }
+        status
+    }
+
+    fn charge_state(&self) -> Option<EcResponseChargeState> {
+        let full = EcParamsChargeState {
+            cmd: CHARGE_STATE_CMD_GET_STATE,
+            ..Default::default()
+        };
+        let attempts: [(u32, &[u8]); 3] = [
+            (0, &[CHARGE_STATE_CMD_GET_STATE]),
+            (1, &[CHARGE_STATE_CMD_GET_STATE]),
+            (0, as_bytes(&full)),
+        ];
+        for (version, params) in attempts {
+            if let Ok(bytes) = self.cmd(
+                version,
+                EC_CMD_CHARGE_STATE,
+                params,
+                std::mem::size_of::<EcResponseChargeState>(),
+            ) {
+                if let Ok(resp) = from_bytes::<EcResponseChargeState>(&bytes) {
+                    return Some(resp);
+                }
+            }
+        }
+        None
+    }
+
+    fn power_info(&self) -> Option<EcResponsePowerInfoV1> {
+        for version in [1, 0] {
+            if let Ok(bytes) = self.cmd(version, EC_CMD_POWER_INFO, &[], 32) {
+                if bytes.len() >= 3 {
+                    let mut padded = [0u8; 32];
+                    let n = bytes.len().min(32);
+                    padded[..n].copy_from_slice(&bytes[..n]);
+                    if let Ok(info) = from_bytes::<EcResponsePowerInfoV1>(&padded) {
+                        return Some(info);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn battery_memmap(&self) -> BatteryStatus {
+        let mut status = BatteryStatus::default();
+        let flag = self
+            .memmap(EC_MEMMAP_BATT_FLAG, 1)
+            .ok()
+            .and_then(|b| b.first().copied())
+            .unwrap_or(0);
+        status.present = flag & EC_BATT_FLAG_BATT_PRESENT != 0;
+        status.ac = flag & EC_BATT_FLAG_AC_PRESENT != 0;
+        if let Some(voltage) = self.memmap_i32(EC_MEMMAP_BATT_VOLT) {
+            if voltage != EC_MEMMAP_BATT_UNKNOWN {
+                status.voltage_mv = voltage;
+            }
+        }
+        if let Some(rate) = self.memmap_i32(EC_MEMMAP_BATT_RATE) {
+            if rate != EC_MEMMAP_BATT_UNKNOWN {
+                status.current_ma = rate;
+            }
+        }
+        let cap = self.memmap_i32(EC_MEMMAP_BATT_CAP);
+        let full = self
+            .memmap_i32(EC_MEMMAP_BATT_LFCC)
+            .filter(|v| *v > 0)
+            .or_else(|| self.memmap_i32(EC_MEMMAP_BATT_DCAP).filter(|v| *v > 0));
+        if let (Some(cap), Some(full)) = (cap, full) {
+            if cap >= 0 && cap != EC_MEMMAP_BATT_UNKNOWN {
+                status.soc = ((cap as i64) * 100 / (full as i64)).clamp(0, 100) as i32;
+                status.present = true;
+            }
+        }
+        status
+    }
+
+    fn memmap_i32(&self, offset: u8) -> Option<i32> {
+        let bytes = self.memmap(offset, 4).ok()?;
+        Some(i32::from_le_bytes(bytes.try_into().ok()?))
+    }
+
+    pub fn usb_ports(&self) -> Vec<UsbPortStatus> {
+        match &self.transport {
+            _ if self.is_native() => self.usb_native(),
+            Transport::Ectool => parse_ectool_usb(),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    fn usb_native(&self) -> Vec<UsbPortStatus> {
+        let count = self
+            .cmd(0, EC_CMD_USB_PD_PORTS, &[], 1)
+            .ok()
+            .and_then(|b| b.first().copied())
+            .unwrap_or(0);
+        (0..count)
+            .map(|port| {
+                let mut status = UsbPortStatus {
+                    port,
+                    ..Default::default()
+                };
+                let params = EcParamsTypecStatus { port };
+                if let Ok(bytes) = self.cmd(
+                    0,
+                    EC_CMD_TYPEC_STATUS,
+                    as_bytes(&params),
+                    std::mem::size_of::<EcResponseTypecStatus>(),
+                ) {
+                    if let Ok(resp) = from_bytes::<EcResponseTypecStatus>(&bytes) {
+                        status.connected = resp.dev_connected != 0;
+                        status.power_role = power_role_name(resp.power_role);
+                        status.data_role = data_role_name(resp.data_role);
+                        status.tc_state = c_string(&resp.tc_state);
+                    }
+                }
+                let pd = EcParamsUsbPdPowerInfo { port };
+                if let Ok(bytes) = self.cmd(
+                    0,
+                    EC_CMD_USB_PD_POWER_INFO,
+                    as_bytes(&pd),
+                    std::mem::size_of::<EcResponseUsbPdPowerInfo>(),
+                ) {
+                    if let Ok(info) = from_bytes::<EcResponseUsbPdPowerInfo>(&bytes) {
+                        status.voltage_mv = info.meas.voltage_now;
+                        status.current_ma = info.meas.current_lim;
+                        status.max_power_mw = info.max_power;
+                    }
+                }
+                status
+            })
+            .collect()
+    }
+
+    pub fn cbi(&self) -> Vec<CbiEntry> {
+        CBI_TAGS
+            .iter()
+            .filter_map(|(tag, name)| {
+                let value = match &self.transport {
+                    _ if self.is_native() => {
+                        let params = EcParamsGetCbi { tag: *tag, flag: 0 };
+                        self.cmd(0, EC_CMD_GET_CROS_BOARD_INFO, as_bytes(&params), 32)
+                            .ok()
+                            .map(|bytes| decode_cbi(&bytes))
+                    }
+                    Transport::Ectool => execute::run_ectool(&["cbi", "get", &tag.to_string()])
+                        .ok()
+                        .map(|s| s.trim().to_string()),
+                    _ => unreachable!("native transport is handled above"),
+                }?;
+                if value.is_empty() {
+                    None
+                } else {
+                    Some(CbiEntry {
+                        tag: *tag,
+                        name: (*name).into(),
+                        value,
+                    })
+                }
+            })
+            .collect()
+    }
+
+    pub fn console(&self) -> Result<String, String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                self.cmd(0, EC_CMD_CONSOLE_SNAPSHOT, &[], 0)?;
+                let mut out = String::new();
+                for _ in 0..32 {
+                    let params = EcParamsConsoleReadV1 { subcmd: 0 };
+                    let chunk = self
+                        .cmd(1, EC_CMD_CONSOLE_READ, as_bytes(&params), 128)
+                        .or_else(|_| self.cmd(0, EC_CMD_CONSOLE_READ, &[], 128))?;
+                    let text = c_string(&chunk);
+                    if text.is_empty() {
+                        break;
+                    }
+                    out.push_str(&text);
+                }
+                Ok(out)
+            }
+            Transport::Ectool => execute::run_ectool(&["console"]),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn protocol_text(&self) -> Result<String, String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let bytes = self.cmd(
+                    0,
+                    EC_CMD_GET_PROTOCOL_INFO,
+                    &[],
+                    std::mem::size_of::<EcResponseProtocolInfo>(),
+                )?;
+                let info = from_bytes::<EcResponseProtocolInfo>(&bytes)?;
+                Ok(format!(
+                    "protocol versions: 0x{:x}\nmax request: {}\nmax response: {}\nflags: 0x{:x}",
+                    { info.protocol_versions },
+                    { info.max_request_packet_size },
+                    { info.max_response_packet_size },
+                    { info.flags }
+                ))
+            }
+            Transport::Ectool => execute::run_ectool(&["protoinfo"]),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn panic_text(&self) -> Result<String, String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let bytes = self.cmd(0, EC_CMD_GET_PANIC_INFO, &[], 128)?;
+                Ok(format!("{bytes:02x?}"))
+            }
+            Transport::Ectool => execute::run_ectool(&["panicinfo"]),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_lightbar(&self, on: bool) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let cmd = if on { 2u8 } else { 1u8 };
+                self.cmd(0, EC_CMD_LIGHTBAR_CMD, &[cmd], 0)?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["lightbar", if on { "on" } else { "off" }]).map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn chipinfo_text(&self) -> Result<String, String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let bytes = self.cmd(
+                    0,
+                    EC_CMD_GET_CHIP_INFO,
+                    &[],
+                    std::mem::size_of::<EcResponseChipInfo>(),
+                )?;
+                let chip = from_bytes::<EcResponseChipInfo>(&bytes)?;
+                Ok(format!(
+                    "vendor: {}\nname: {}\nrevision: {}",
+                    c_string(&chip.vendor),
+                    c_string(&chip.name),
+                    c_string(&chip.revision)
+                ))
+            }
+            Transport::Ectool => execute::run_ectool(&["chipinfo"]),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_usb_charge_mode(&self, port: u8, mode: u8) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let payload = [port, mode & 0x7f];
+                self.cmd(0, EC_CMD_USB_CHARGE_SET_MODE, &payload, 0)?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["usbchargemode", &port.to_string(), &mode.to_string()])
+                    .map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_power_led(&self, on: bool) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let mut params = EcParamsLedControl {
+                    led_id: 1,
+                    flags: 0,
+                    brightness: [0; EC_LED_COLOR_COUNT],
+                };
+                if on {
+                    params.brightness = [255; EC_LED_COLOR_COUNT];
+                }
+                self.cmd(1, EC_CMD_LED_CONTROL, as_bytes(&params), EC_LED_COLOR_COUNT)?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                execute::run_ectool(&["led", "power", if on { "on" } else { "off" }]).map(|_| ())
+            }
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn tablet_mode(&self) -> Option<bool> {
+        if !tablet_mode_present() {
+            return None;
+        }
+        match &self.transport {
+            _ if self.is_native() => self
+                .memmap(0x09, 1)
+                .ok()
+                .and_then(|v| v.first().copied())
+                .map(|v| v & 1 == 1),
+            Transport::Ectool => execute::run_ectool(&["tabletmode"])
+                .ok()
+                .map(|t| t.to_lowercase().contains("tablet")),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn snapshot(&self) -> StatusSnapshot {
+        let temps = self.temps();
+        let max_temp = temps.iter().filter_map(|t| t.celsius).max();
+        StatusSnapshot {
+            temps,
+            max_temp,
+            fans: self.fans(),
+            keyboard_backlight: self.keyboard_backlight(),
+            battery: self.battery(),
+            charge: self.charge_control(),
+        }
+    }
+}
+
+fn ectool_hello() -> Result<(), String> {
+    let output = execute::run_ectool(&["hello"])?;
+    if output.to_lowercase().contains("hello") {
+        Ok(())
+    } else {
+        Err(format!("Unexpected hello response: {output}"))
+    }
+}
+
+fn tablet_mode_present() -> bool {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        return hklm
+            .open_subkey(r"SYSTEM\CurrentControlSet\Enum\ACPI\GOOG0006")
+            .is_ok();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        return std::fs::read_dir("/sys/bus/acpi/devices")
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("GOOG0006"));
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        false
+    }
+}
+
+pub fn board_name() -> String {
+    #[cfg(windows)]
+    {
+        use winreg::enums::*;
+        use winreg::RegKey;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        return hklm
+            .open_subkey("HARDWARE\\DESCRIPTION\\System\\BIOS")
+            .and_then(|bios| bios.get_value::<String, _>("BaseBoardProduct"))
+            .unwrap_or_else(|_| "Unknown".into());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_to_string("/sys/class/dmi/id/product_name")
+            .unwrap_or_else(|_| "Unknown".into())
+            .trim()
+            .to_string()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        "Unknown".into()
+    }
+}
+
+fn rgb_type_name(value: u8) -> String {
+    match value {
+        1 => "PER_KEY".into(),
+        2 => "FOUR_ZONES_40_LEDS".into(),
+        3 => "FOUR_ZONES_12_LEDS".into(),
+        4 => "FOUR_ZONES_4_LEDS".into(),
+        _ => "UNKNOWN".into(),
+    }
+}
+
+fn charge_mode_name(mode: u32) -> String {
+    match mode {
+        0 => "normal".into(),
+        1 => "idle".into(),
+        2 => "discharge".into(),
+        _ => "unknown".into(),
+    }
+}
+
+fn power_role_name(role: u8) -> String {
+    match role {
+        0 => "sink".into(),
+        1 => "source".into(),
+        _ => format!("role {role}"),
+    }
+}
+
+fn data_role_name(role: u8) -> String {
+    match role {
+        0 => "UFP".into(),
+        1 => "DFP".into(),
+        _ => format!("role {role}"),
+    }
+}
+
+fn decode_cbi(bytes: &[u8]) -> String {
+    if bytes
+        .iter()
+        .all(|b| b.is_ascii_graphic() || *b == 0 || *b == b' ')
+    {
+        c_string(bytes)
+    } else if bytes.len() >= 4 {
+        u32::from_le_bytes(bytes[..4].try_into().unwrap()).to_string()
+    } else {
+        format!("{bytes:?}")
+    }
+}
+
+fn capture_line(text: &str, prefix: &str) -> String {
+    text.lines()
+        .find(|line| line.contains(prefix))
+        .map(|line| line.split(':').nth(1).unwrap_or("").trim().to_string())
+        .unwrap_or_default()
+}
+
+fn parse_ectool_temps() -> Vec<TempReading> {
+    execute::run_ectool(&["temps", "all"])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with("--") {
+                return None;
+            }
+            let name = line.split_whitespace().next()?.to_string();
+            let celsius = line
+                .split("C)")
+                .next()
+                .and_then(|s| s.split_whitespace().last())
+                .and_then(|s| s.parse().ok());
+            Some(TempReading {
+                name,
+                celsius,
+                status: "ok".into(),
+            })
+        })
+        .collect()
+}
+
+fn parse_ectool_fans() -> Vec<FanReading> {
+    execute::run_ectool(&["pwmgetfanrpm", "all"])
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let parts: Vec<_> = line.split_whitespace().collect();
+            if parts.len() >= 4 && parts[0] == "Fan" {
+                Some(FanReading {
+                    index: parts[1].parse().unwrap_or(0),
+                    rpm: parts[3].parse().ok(),
+                    status: "ok".into(),
+                    ..Default::default()
+                })
+            } else if line.contains("stalled") {
+                Some(FanReading {
+                    status: "stalled".into(),
+                    ..Default::default()
+                })
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn parse_ectool_charge() -> ChargeControl {
+    match execute::run_ectool(&["chargecontrol"]) {
+        Ok(text) => {
+            let mut charge = ChargeControl {
+                supported: true,
+                version: 2,
+                ..Default::default()
+            };
+            for line in text.lines() {
+                if let Some(rest) = line.strip_prefix("Charge mode = ") {
+                    charge.mode = rest
+                        .split_whitespace()
+                        .next()
+                        .unwrap_or("unknown")
+                        .to_lowercase();
+                }
+                if line.contains("Battery sustainer") {
+                    charge.sustain_enabled = line.contains("on");
+                    if let Some(range) = line.split('(').nth(1) {
+                        let nums: Vec<i8> = range
+                            .split(|c: char| !c.is_ascii_digit() && c != '-')
+                            .filter_map(|s| s.parse().ok())
+                            .collect();
+                        if nums.len() >= 2 {
+                            charge.lower = nums[0];
+                            charge.upper = nums[1];
+                        }
+                    }
+                }
+            }
+            charge
+        }
+        Err(_) => ChargeControl::default(),
+    }
+}
+
+fn parse_ectool_usb() -> Vec<UsbPortStatus> {
+    let mut ports = Vec::new();
+    for port in 0..4u8 {
+        let Ok(text) = execute::run_ectool(&["typecstatus", &port.to_string()])
+            .or_else(|_| execute::run_ectool(&["pd", &port.to_string()]))
+        else {
+            break;
+        };
+        let lower = text.to_lowercase();
+        ports.push(UsbPortStatus {
+            port,
+            connected: lower.contains("connected") && !lower.contains("disconnected"),
+            power_role: if lower.contains("source") {
+                "source".into()
+            } else {
+                "sink".into()
+            },
+            data_role: if lower.contains("dfp") {
+                "DFP".into()
+            } else {
+                "UFP".into()
+            },
+            tc_state: text.lines().next().unwrap_or("").trim().to_string(),
+            ..Default::default()
+        });
+    }
+    ports
+}
+
+fn parse_ectool_battery() -> BatteryStatus {
+    let text = execute::run_ectool(&["battery"]).unwrap_or_default();
+    let mut status = BatteryStatus {
+        present: !text.is_empty(),
+        ..Default::default()
+    };
+    for line in text.lines() {
+        let lower = line.to_lowercase();
+        if lower.contains("state of charge") {
+            status.soc = line
+                .split_whitespace()
+                .find_map(|p| p.trim_end_matches('%').parse().ok())
+                .unwrap_or(0);
+        }
+    }
+    status
+}

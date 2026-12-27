@@ -1,209 +1,250 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod activity_light;
 mod custom_fan;
+mod ec;
 mod execute;
-mod get_all_windows;
-mod helper;
 mod keyboard_remap;
-mod open_window;
 mod save_to_files;
-mod save_to_local;
-mod temps;
+mod store;
 
-//external crates
-use std::fs;
+use crate::ec::client::{board_name, Capabilities, CbiEntry, StatusSnapshot, UsbPortStatus};
+use crate::ec::service::EcService;
+use std::sync::Arc;
 use tauri::image::Image;
 use tauri::menu::{IconMenuItemBuilder, MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, EventTarget, Manager};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_clipboard_manager::ClipboardExt;
-use tauri_plugin_dialog::DialogExt;
 
-#[cfg(target_os = "windows")]
-use winreg::enums::*;
-#[cfg(target_os = "windows")]
-use winreg::RegKey;
+struct AppState {
+    ec: Arc<EcService>,
+}
 
-//open windows
-#[tauri::command]
-async fn open_window(
-    handle: tauri::AppHandle,
-    window: tauri::Window,
-    name: &str,
-    width: f64,
-    height: f64,
-    _zoom: f64,
-) -> Result<(), ()> {
-    let window_open = get_all_windows::window(&window, name);
-    if window_open {
-        window.get_webview_window(name).unwrap().show().unwrap();
-    } else {
-        open_window::new_window(&handle, name, name, width, height, true).await;
-        #[cfg(windows)]
-        {
-            setzoom(handle, _zoom);
-        }
+#[tauri::command(async)]
+fn get_capabilities(state: State<AppState>) -> Capabilities {
+    state.ec.capabilities()
+}
+
+#[tauri::command(async)]
+fn reconnect_ec(state: State<AppState>) -> Capabilities {
+    state.ec.reconnect();
+    state.ec.capabilities()
+}
+
+#[tauri::command(async)]
+fn get_status(state: State<AppState>) -> StatusSnapshot {
+    state.ec.status()
+}
+
+#[tauri::command(async)]
+fn set_fan_mode(
+    state: State<AppState>,
+    mode: String,
+    curve: Option<Vec<u8>>,
+) -> Result<(), String> {
+    store::set("fan_mode", &mode);
+    if let Some(ref values) = curve {
+        store::set(
+            "fan_curve",
+            &serde_json::to_string(values).unwrap_or_else(|_| "[]".into()),
+        );
     }
+    state.ec.set_fan_mode(&mode, curve)
+}
+
+#[tauri::command(async)]
+fn set_kblight(state: State<AppState>, percent: u8) -> Result<(), String> {
+    state.ec.with_client(|c| c.set_keyboard_backlight(percent))
+}
+
+#[tauri::command(async)]
+fn set_rgb(
+    state: State<AppState>,
+    mode: String,
+    color: Option<String>,
+    brightness: Option<u8>,
+) -> Result<(), String> {
+    state.ec.with_client(|c| {
+        if let Some(level) = brightness {
+            let _ = c.set_rgb_brightness(level);
+        }
+        match mode.as_str() {
+            "off" => c.set_rgb_demo(0),
+            "flow" => c.set_rgb_demo(1),
+            "dot" => c.set_rgb_demo(2),
+            "static" => {
+                let hex = color.unwrap_or_else(|| "ffffff".into());
+                let rgb = u32::from_str_radix(hex.trim_start_matches('#'), 16)
+                    .map_err(|_| "Invalid RGB color".to_string())?;
+                c.set_rgb_clear(rgb)
+            }
+            other => Err(format!("Unknown RGB mode {other}")),
+        }
+    })
+}
+
+#[tauri::command(async)]
+fn get_charge_control(state: State<AppState>) -> crate::ec::client::ChargeControl {
+    state
+        .ec
+        .with_client(|c| Ok(c.charge_control()))
+        .unwrap_or_default()
+}
+
+#[tauri::command(async)]
+fn set_charge_mode(state: State<AppState>, mode: String) -> Result<(), String> {
+    state.ec.with_client(|c| c.set_charge_mode(&mode))
+}
+
+#[tauri::command(async)]
+fn set_charge_limits(state: State<AppState>, lower: i8, upper: i8) -> Result<(), String> {
+    state
+        .ec
+        .with_client(|c| c.set_charge_limits(lower, upper))?;
+    store::set("charge_lower", &lower.to_string());
+    store::set("charge_upper", &upper.to_string());
+    state.ec.persist_charge();
     Ok(())
 }
 
-//commands
-#[tauri::command]
-fn execute(handle: tauri::AppHandle, program: &str, arguments: Vec<String>, reply: bool) -> String {
-    execute::execute_relay(handle, program, arguments, reply)
+#[tauri::command(async)]
+fn set_charge_current(state: State<AppState>, milliamps: u32) -> Result<(), String> {
+    state.ec.with_client(|c| c.set_charge_current(milliamps))
 }
 
-#[tauri::command]
-fn get_sensors(handle: tauri::AppHandle) -> String {
-    let command: Vec<String> = vec!["temps".to_string(), "all".to_string()];
-    let output = execute(handle, "ectool", command, true);
-    let mut sensors = String::from("");
-    for line in output.lines() {
-        let line = line.trim();
+#[tauri::command(async)]
+fn get_usb_ports(state: State<AppState>) -> Vec<UsbPortStatus> {
+    state
+        .ec
+        .with_client(|c| Ok(c.usb_ports()))
+        .unwrap_or_default()
+}
 
-        // Skip the header and any empty lines
-        if line.is_empty() || line.starts_with("--") {
-            continue;
-        }
+#[tauri::command(async)]
+fn get_cbi(state: State<AppState>) -> Vec<CbiEntry> {
+    state.ec.with_client(|c| Ok(c.cbi())).unwrap_or_default()
+}
 
-        // Get the first word as the sensor name
-        if let Some(sensor_name) = line.split_whitespace().next() {
-            sensors.push_str(sensor_name);
-            sensors.push('\n');
+#[tauri::command(async)]
+fn get_tablet_mode(state: State<AppState>) -> Option<bool> {
+    state.ec.with_client(|c| Ok(c.tablet_mode())).ok().flatten()
+}
+
+#[tauri::command(async)]
+fn set_usb_charge_mode(state: State<AppState>, port: u8, mode: u8) -> Result<(), String> {
+    state.ec.with_client(|c| c.set_usb_charge_mode(port, mode))
+}
+
+#[tauri::command(async)]
+fn set_power_led(state: State<AppState>, on: bool) -> Result<(), String> {
+    state.ec.with_client(|c| c.set_power_led(on))
+}
+
+#[tauri::command(async)]
+fn set_lightbar(state: State<AppState>, on: bool) -> Result<(), String> {
+    state.ec.with_client(|c| c.set_lightbar(on))
+}
+
+#[tauri::command(async)]
+fn diagnostics(state: State<AppState>, selected: String) -> Result<String, String> {
+    match selected.as_str() {
+        "Boot Timestraps" | "Boot Timestamps" => execute::run_cbmem(&["-t"]),
+        "Coreboot Log" => execute::run_cbmem(&["-c1"]),
+        "Coreboot Extended Log" => execute::run_cbmem(&["-c"]),
+        "EC Console Log" => state.ec.with_client(|c| c.console()),
+        "Battery Information" => state
+            .ec
+            .with_client(|c| Ok(serde_json::to_string_pretty(&c.battery()).unwrap_or_default())),
+        "EC Chip Information" => state.ec.with_client(|c| c.chipinfo_text()),
+        "SPI Information" => execute::run_ectool(&["flashspiinfo"]),
+        "EC Protocol Information" => state.ec.with_client(|c| c.protocol_text()),
+        "Panic Information" => state.ec.with_client(|c| c.panic_text()),
+        "Temperature Sensor Information" => {
+            let status = state.ec.status();
+            Ok(status
+                .temps
+                .iter()
+                .map(|t| format!("{}: {:?} ({})", t.name, t.celsius, t.status))
+                .collect::<Vec<_>>()
+                .join("\n"))
         }
+        "Power Delivery Information" => state.ec.with_client(|c| {
+            Ok(c.usb_ports()
+                .into_iter()
+                .map(|port| {
+                    format!(
+                        "Port {}: connected={} power={} data={} state={} {} mV {} mA {} mW",
+                        port.port,
+                        port.connected,
+                        port.power_role,
+                        port.data_role,
+                        port.tc_state,
+                        port.voltage_mv,
+                        port.current_ma,
+                        port.max_power_mw
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"))
+        }),
+        "CBI" => Ok(state
+            .ec
+            .with_client(|c| Ok(c.cbi()))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| format!("{}: {}", e.name, e.value))
+            .collect::<Vec<_>>()
+            .join("\n")),
+        other if other.starts_with("cbi") => {
+            let tag = other.trim_start_matches("cbi");
+            let tag_num = tag.parse::<u32>().unwrap_or(u32::MAX);
+            state.ec.with_client(|c| {
+                c.cbi()
+                    .into_iter()
+                    .find(|entry| {
+                        entry.name.eq_ignore_ascii_case(tag)
+                            || crate::ec::proto::CBI_TAGS
+                                .iter()
+                                .any(|(id, name)| *id == tag_num && *name == entry.name)
+                    })
+                    .map(|entry| entry.value)
+                    .ok_or_else(|| format!("CBI tag {tag} is not available"))
+            })
+        }
+        _ => Err("Select an option".into()),
     }
-    sensors
+}
+
+#[tauri::command(async)]
+fn support_bundle(state: State<AppState>) -> String {
+    let caps = state.ec.capabilities();
+    let status = state.ec.status();
+    let cbi = state.ec.with_client(|c| Ok(c.cbi())).unwrap_or_default();
+    let usb = state
+        .ec
+        .with_client(|c| Ok(c.usb_ports()))
+        .unwrap_or_default();
+    let console = state.ec.with_client(|c| c.console()).unwrap_or_default();
+    serde_json::to_string_pretty(&serde_json::json!({
+        "capabilities": caps,
+        "status": status,
+        "cbi": cbi,
+        "usb": usb,
+        "console": console,
+        "board": board_name(),
+        "os": std::env::consts::OS,
+    }))
+    .unwrap_or_else(|_| "{}".into())
 }
 
 #[tauri::command]
-fn diagnostics(handle: tauri::AppHandle, selected: &str) -> String {
-    let output = match selected {
-        "Boot Timestraps" => execute(handle, "cbmem", helper::to_vec_string(vec!["-t"]), true),
-        "Coreboot Log" => execute(handle, "cbmem", helper::to_vec_string(vec!["-c1"]), true),
-        "Coreboot Extended Log" => {
-            execute(handle, "cbmem", helper::to_vec_string(vec!["-c"]), true)
-        }
-        "EC Console Log" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["console"]),
-            true,
-        ),
-        "Battery Information" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["battery"]),
-            true,
-        ),
-        "EC Chip Information" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["chipinfo"]),
-            true,
-        ),
-        "SPI Information" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["flashspiinfo"]),
-            true,
-        ),
-        "EC Protocol Information" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["protoinfo"]),
-            true,
-        ),
-        "Temperature Sensor Information" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["tempsinfo", "all"]),
-            true,
-        ),
-        "Power Delivery Information" => {
-            execute(handle, "ectool", helper::to_vec_string(vec!["pdlog"]), true)
-        }
-        "cbi0" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "0"]),
-            true,
-        ),
-        "cbi1" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "1"]),
-            true,
-        ),
-        "cbi2" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "2"]),
-            true,
-        ),
-        "cbi3" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "3"]),
-            true,
-        ),
-        "cbi4" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "4"]),
-            true,
-        ),
-        "cbi5" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "5"]),
-            true,
-        ),
-        "cbi6" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "6"]),
-            true,
-        ),
-        "cbi7" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "7"]),
-            true,
-        ),
-        "cbi8" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "8"]),
-            true,
-        ),
-        "cbi9" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "9"]),
-            true,
-        ),
-        "cbi10" => execute(
-            handle,
-            "ectool",
-            helper::to_vec_string(vec!["cbi", "get", "10"]),
-            true,
-        ),
-        _ => "Select An Option".to_string(),
-    };
-    let cleaned: String = output
-        .lines()
-        .filter(|line| !line.trim().is_empty()) // Keep non-empty lines
-        .collect::<Vec<_>>()
-        .join("\n");
-    cleaned
-}
-
-#[tauri::command]
-fn copy(handle: tauri::AppHandle, text: String) {
-    handle.clipboard().write_text(text).unwrap();
+fn copy(handle: tauri::AppHandle, text: String) -> Result<(), String> {
+    handle
+        .clipboard()
+        .write_text(text)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -213,218 +254,139 @@ fn save(app: tauri::AppHandle, filename: String, content: String) {
 
 #[tauri::command]
 fn local_storage(function: &str, option: &str, value: &str) -> String {
-    save_to_local::local_storage(function, option, value)
+    store::local_storage(function, option, value)
 }
 
 #[tauri::command]
-fn get_temps(handle: tauri::AppHandle) -> u16 {
-    let temps = execute(
-        handle,
-        "ectool",
-        helper::to_vec_string(vec!["temps", "all"]),
-        true,
-    );
-    let mut sensors = local_storage("get", "sensor_selection", "");
-
-    let changes = sensors
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|word| word.eq_ignore_ascii_case("false"));
-
-    if !changes {
-        sensors = "".to_string();
-    }
-    temps::get_temp(temps, sensors, changes)
+fn boardname() -> String {
+    board_name()
 }
 
 #[tauri::command]
-fn boardname(handle: tauri::AppHandle) -> String {
-    #[cfg(windows)]
-    {
-        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-
-        hklm.open_subkey("HARDWARE\\DESCRIPTION\\System\\BIOS")
-            .and_then(|bios_key| bios_key.get_value::<String, _>("BaseBoardProduct"))
-            .unwrap_or_else(|_| String::from("Unknown"))
-    }
-    #[cfg(target_os = "linux")]
-    {
-        execute::execute_relay(
-            handle,
-            "cat",
-            vec!["/sys/class/dmi/id/product_name".to_string()],
-            true,
-        )
-        .trim()
-        .to_string()
-    }
-
-    #[cfg(target_os = "macos")]
-    {
-        String::from("unknown")
-    }
-}
-
-#[tauri::command]
-#[allow(unreachable_code)]
 fn os() -> String {
-    #[cfg(target_os = "macos")]
-    {
-        return String::from("macOS");
-    }
-    #[cfg(target_os = "linux")]
-    {
-        return String::from("linux");
-    }
+    std::env::consts::OS.to_string()
+}
 
-    String::from("not macOS")
+#[tauri::command(async)]
+fn change_activity_light(selected: String) -> Result<(), String> {
+    activity_light::set_color(selected)
 }
 
 #[tauri::command]
-fn change_activity_light(selected: String) {
-    activity_light::set_color(selected);
-}
-
-#[tauri::command]
-fn autostart(app: AppHandle, value: bool) {
+fn autostart(app: AppHandle, value: bool) -> Result<(), String> {
     let autolaunch = app.autolaunch();
-
-    let enabled_state = autolaunch.is_enabled().unwrap_or(false);
-    if value || !enabled_state {
-        let _ = autolaunch.enable();
-    } else if !value || enabled_state {
-        let _ = autolaunch.disable();
-    }
-}
-
-#[tauri::command]
-async fn get_fan_json() -> String {
-    let output = local_storage("get", "profiles", "");
-    let default_array = String::from("[{\"id\":0,\"name\":\"Default\",\"array\":[0,10,25,40,60,80,95,100,100,100,100,100,100],\"selected\":true,\"disabled\":true,\"class\":\"transparent\",\"img_class\":\"btn-outline-info\",\"img\":\"\\uF4CB\"},{\"id\":1,\"name\":\"Aggressive\",\"array\":[0,10,40,50,60,90,100,100,100,100,100,100,100],\"selected\":false,\"disabled\":true,\"class\":\"transparent\",\"img_class\":\"btn-outline-info\",\"img\":\"\\uF4CB\"},{\"id\":2,\"name\":\"Quiet\",\"array\":[0,15,20,30,40,55,90,100,100,100,100,100,100],\"selected\":false,\"disabled\":true,\"class\":\"transparent\",\"img_class\":\"btn-outline-info\",\"img\":\"\\uF4CB\"}]");
-    if !output.contains("[") {
-        default_array
+    if value {
+        autolaunch.enable().map_err(|e| e.to_string())
     } else {
-        output
+        autolaunch.disable().map_err(|e| e.to_string())
     }
 }
 
 #[tauri::command]
-async fn get_rgb_json() -> String {
-    local_storage("get", "rgbprofiles", "")
+fn get_autostart(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn set_custom_fan(handle: tauri::AppHandle, temp: u16, array: Vec<u8>) {
-    let fan_speed = custom_fan::calculate_fan_percentage(temp, array).to_string();
-    execute::execute_relay(
-        handle,
-        "ectool",
-        helper::to_vec_string(vec!["fanduty", &fan_speed]),
-        false,
-    );
-}
-
-#[tauri::command]
-fn transfer_fan_curves(app: AppHandle, curves: String) {
-    app.emit_to(EventTarget::webview_window("main"), "fan_curve", &curves)
-        .expect("failure to transmit data");
-}
-
-#[tauri::command]
-fn transfer_rgb(app: AppHandle, rgb: String) {
-    println!("{}", &rgb);
-    app.emit_to(EventTarget::webview_window("main"), "rgb", &rgb)
-        .expect("failure to transmit data");
+fn get_fan_json() -> String {
+    let output = store::get("profiles");
+    let default_array = String::from("[{\"id\":0,\"name\":\"Default\",\"array\":[0,10,25,40,60,80,95,100,100,100,100,100],\"selected\":true},{\"id\":1,\"name\":\"Aggressive\",\"array\":[0,10,40,50,60,90,100,100,100,100,100,100],\"selected\":false},{\"id\":2,\"name\":\"Quiet\",\"array\":[0,15,20,30,40,55,90,100,100,100,100,100],\"selected\":false}]");
+    if output.contains('[') {
+        output
+    } else {
+        default_array
+    }
 }
 
 #[tauri::command]
 fn setzoom(handle: tauri::AppHandle, scale: f64) {
-    let windows = handle.webview_windows();
-    for (_, window) in windows.iter() {
+    if let Some(window) = handle.get_webview_window("main") {
         let _ = window.set_zoom(scale);
     }
 }
 
-#[tauri::command]
-fn reset(handle: tauri::AppHandle) {
-    let _ = local_storage("remove", "fan_boot", "");
-    let _ = local_storage("remove", "start_app_tray", "");
-    let _ = local_storage("remove", "sensor_selection", "");
-    let _ = local_storage("remove", "app_tray", "");
-    let _ = local_storage("remove", "zoom", "");
-    let _ = local_storage("remove", "profiles", "");
-    let _ = local_storage("remove", "app_boot", "");
-    let _ = local_storage("remove", "rgb", "");
-    autostart(handle.clone(), false);
-
+#[tauri::command(async)]
+fn reset(handle: tauri::AppHandle, state: State<AppState>) {
+    state.ec.restore_auto();
+    store::clear();
+    let _ = autostart(handle.clone(), false);
     handle.restart();
 }
+
 #[tauri::command]
 fn get_remap_json(hard_reset: bool) -> String {
     keyboard_remap::read_config(hard_reset)
 }
 
-#[tauri::command]
-fn set_remap(handle: tauri::AppHandle, params: String) -> bool {
-    let created_backup: String = local_storage("get", "keyboard_backup", " ");
+#[tauri::command(async)]
+fn set_remap(params: String) -> Result<(), String> {
+    let created_backup = store::get("keyboard_backup");
     if created_backup.is_empty() {
-        let output = keyboard_remap::create_backup();
-        if let Err(e) = output {
-            println!("Error: {}", e);
-            return false;
-        }
+        keyboard_remap::create_backup().map_err(|e| e.to_string())?;
+        store::set("keyboard_backup", "true");
     }
+    let buffer = keyboard_remap::generate_config_from_json(&params).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        std::fs::write(r"C:\Windows\System32\drivers\croskbsettings.bin", buffer)
+            .map_err(|e| format!("Unable to write remap config (run as administrator): {e}"))?;
+        execute::run(execute::croskbreload_path(), &[])?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = buffer;
+        Err("Windows CrosKB remap is not used on this OS".into())
+    }
+}
 
-    let buffer: Vec<u8> = match keyboard_remap::generate_config_from_json(&params) {
-        Ok(b) => b,
-        Err(e) => {
-            println!("Error {}", e);
-            return false;
-        }
-    };
-
-    let execution_handle = handle.clone();
-    let buffer_clone = buffer.clone();
-
-    handle
-        .dialog()
-        .file()
-        .set_file_name("croskbsettings.bin")
-        .set_directory("C:/Windows/System32/drivers")
-        .add_filter("Binary File", &["bin"])
-        .save_file(move |file_path| {
-            if let Some(file) = file_path {
-                match fs::write(file.to_string(), &buffer_clone) {
-                    Ok(_) => {
-                        execute::execute_relay(execution_handle, "keyboard", Vec::new(), false);
-                    }
-                    Err(e) => {
-                        println!("Error writing file: {}", e);
-                    }
-                }
-            } else {
-                println!("File save cancelled by user.");
-            }
-        });
-
-    true
+#[tauri::command(async)]
+fn reset_remap() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::fs::copy(
+            r"C:\kbremapbackups\croskbsettings.bin",
+            r"C:\Windows\System32\drivers\croskbsettings.bin",
+        )
+        .map_err(|e| e.to_string())?;
+        execute::run(execute::croskbreload_path(), &[])?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Remap reset is only available on Windows".into())
+    }
 }
 
 #[tauri::command]
-fn reset_remap() -> bool {
-    // TODO: Not implemented? -9l
-    true
+fn linux_keymap_help() -> String {
+    "On Linux, remap Search, Fn, and top-row keys with your desktop keyboard settings, a user hwdb file under /etc/udev/hwdb.d, or keyd. Chrultrabook Tools does not install a Windows CrosKB filter on Linux.".into()
+}
+
+fn restore_and_exit(app: &AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        state.ec.restore_auto();
+    }
+    app.exit(0);
 }
 
 fn main() {
+    let ec = EcService::new();
     tauri::Builder::default()
+        .manage(AppState { ec: ec.clone() })
         .plugin(tauri_plugin_process::init())
-        .setup(|app| {
-            //to hide app if user wants it hidden upon boot
-            let start_app_in_tray = local_storage("get", "start_app_tray", " ");
+        .setup(move |app| {
+            let start_app_in_tray = store::get("start_app_tray");
             if start_app_in_tray == "true" {
-                let window = app.get_webview_window("main").unwrap();
-                window.hide().unwrap();
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
             }
+            if store::get("fan_boot") == "true" {
+                let curve = serde_json::from_str::<Vec<u8>>(&store::get("fan_curve")).ok();
+                let _ = ec.set_fan_mode("custom", curve);
+            }
+            ec.reapply_after_resume();
 
             let img = IconMenuItemBuilder::new("Chrultrabook Tools")
                 .id("app")
@@ -434,42 +396,47 @@ fn main() {
                 .unwrap();
             let show = MenuItemBuilder::new("Show").id("show").build(app).unwrap();
             let hide = MenuItemBuilder::new("Hide").id("hide").build(app).unwrap();
-            let quit = MenuItemBuilder::new("Quit").id("quit").build(app).unwrap();
-            let github = MenuItemBuilder::new("Check for Updates")
-                .id("github")
+            let auto = MenuItemBuilder::new("Fan: Auto")
+                .id("fan_auto")
                 .build(app)
                 .unwrap();
+            let charge = MenuItemBuilder::new("Charge limit 80%")
+                .id("charge_80")
+                .build(app)
+                .unwrap();
+            let quit = MenuItemBuilder::new("Quit").id("quit").build(app).unwrap();
 
-            // we could opt handle an error case better than calling unwrap
             let menu = MenuBuilder::new(app)
                 .item(&img)
                 .separator()
-                .items(&[&show, &hide, &quit])
-                .separator()
-                .item(&github)
+                .items(&[&show, &hide, &auto, &charge, &quit])
                 .build()
                 .unwrap();
 
+            let ec_tray = ec.clone();
             let _ = TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .menu(&menu)
-                .on_menu_event(|app, event| match event.id().as_ref() {
-                    "quit" => app.exit(0),
+                .on_menu_event(move |app, event| match event.id().as_ref() {
+                    "quit" => restore_and_exit(app),
                     "hide" => {
-                        let window = app.webview_windows();
-                        for (_, window) in window.iter() {
+                        if let Some(window) = app.get_webview_window("main") {
                             let _ = window.hide();
                         }
                     }
                     "show" => {
-                        let window = app.webview_windows();
-                        for (_, window) in window.iter() {
+                        if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
+                            let _ = window.set_focus();
                         }
                     }
-                    "github" => {
-                        let _ =
-                            open::that("https://github.com/death7654/Chrultrabook-Tools/releases");
+                    "fan_auto" => {
+                        let _ = ec_tray.set_fan_mode("auto", None);
+                    }
+                    "charge_80" => {
+                        let _ = ec_tray.with_client(|c| c.set_charge_limits(60, 80));
+                        store::set("charge_lower", "60");
+                        store::set("charge_upper", "80");
                     }
                     _ => {}
                 })
@@ -479,38 +446,12 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let close_app_to_tray = local_storage("get", "app_tray", " ");
+                let close_app_to_tray = store::get("app_tray");
                 if close_app_to_tray == "true" {
-                    if window.label() == "main" {
-                        let windows = window.webview_windows();
-                        for (_, window) in windows.iter() {
-                            let window_name = window.label();
-                            if window_name == "main" {
-                                window.hide().unwrap()
-                            } else {
-                                window
-                                    .get_webview_window(window_name)
-                                    .expect("notfound")
-                                    .close()
-                                    .unwrap()
-                            }
-                        }
-                        api.prevent_close();
-                    } else {
-                        window.close().unwrap();
-                    }
-                } else if window.label() == "main" {
-                    let windows = window.webview_windows();
-                    for (_, window) in windows.iter() {
-                        let window_name = window.label();
-                        window
-                            .get_webview_window(window_name)
-                            .expect("notfound")
-                            .close()
-                            .unwrap()
-                    }
-                } else {
-                    let _ = window.close();
+                    let _ = window.hide();
+                    api.prevent_close();
+                } else if let Some(state) = window.try_state::<AppState>() {
+                    state.ec.restore_auto();
                 }
             }
         })
@@ -518,34 +459,49 @@ fn main() {
             MacosLauncher::LaunchAgent,
             Some(vec!["--auto"]),
         ))
-        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
-            open_window,
-            execute,
-            get_sensors,
+            get_capabilities,
+            reconnect_ec,
+            get_status,
+            set_fan_mode,
+            set_kblight,
+            set_rgb,
+            get_charge_control,
+            set_charge_mode,
+            set_charge_limits,
+            set_charge_current,
+            get_usb_ports,
+            get_cbi,
+            get_tablet_mode,
+            set_usb_charge_mode,
+            set_power_led,
+            set_lightbar,
             diagnostics,
+            support_bundle,
             copy,
             save,
             local_storage,
-            get_temps,
             boardname,
             os,
             change_activity_light,
             autostart,
+            get_autostart,
             get_fan_json,
-            get_rgb_json,
-            set_custom_fan,
-            transfer_fan_curves,
-            transfer_rgb,
             setzoom,
             reset,
             get_remap_json,
             set_remap,
             reset_remap,
+            linux_keymap_help,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
