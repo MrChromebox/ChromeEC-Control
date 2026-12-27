@@ -33,8 +33,8 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
         this.lower = this.charge.lower;
         this.upper = this.charge.upper;
       }
-    } catch (err) {
-      this.message = String(err);
+    } catch {
+      this.charge = null;
     }
   }
 

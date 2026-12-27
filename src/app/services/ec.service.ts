@@ -9,6 +9,17 @@ import {
   UsbPortStatus,
 } from "../models";
 
+function hasTauri(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+async function tauriInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (!hasTauri()) {
+    throw new Error("Desktop backend is unavailable.");
+  }
+  return invoke<T>(command, args);
+}
+
 const DEFAULT_CAPS: Capabilities = {
   connected: false,
   transport: "",
@@ -44,8 +55,12 @@ export class EcService {
   private readonly zone = inject(NgZone);
 
   async refreshCaps(): Promise<Capabilities> {
+    if (!hasTauri()) {
+      this.publishCaps(DEFAULT_CAPS, "");
+      return DEFAULT_CAPS;
+    }
     try {
-      const caps = await invoke<Capabilities>("get_capabilities");
+      const caps = await tauriInvoke<Capabilities>("get_capabilities");
       this.publishCaps(caps, caps.connected ? "" : "Chrome EC is not reachable.");
       return caps;
     } catch (err) {
@@ -55,18 +70,18 @@ export class EcService {
   }
 
   async reconnect(): Promise<Capabilities> {
-    const caps = await invoke<Capabilities>("reconnect_ec");
+    const caps = await tauriInvoke<Capabilities>("reconnect_ec");
     this.publishCaps(caps, caps.connected ? "" : "Chrome EC is not reachable.");
     return caps;
   }
 
   async poll(): Promise<StatusSnapshot | null> {
-    if (this.polling) {
+    if (!hasTauri() || this.polling) {
       return this.status$.value;
     }
     this.polling = true;
     try {
-      const status = await invoke<StatusSnapshot>("get_status");
+      const status = await tauriInvoke<StatusSnapshot>("get_status");
       this.zone.run(() => this.status$.next(status));
       if (!this.caps$.value.connected) {
         await this.refreshCaps();
@@ -90,64 +105,64 @@ export class EcService {
   }
 
   setFanMode(mode: string, curve?: number[]) {
-    return invoke("set_fan_mode", { mode, curve: curve ?? null });
+    return tauriInvoke("set_fan_mode", { mode, curve: curve ?? null });
   }
 
   setKeyboardBacklight(percent: number) {
-    return invoke("set_kblight", { percent });
+    return tauriInvoke("set_kblight", { percent });
   }
 
   setRgb(mode: string, color?: string, brightness?: number) {
-    return invoke("set_rgb", { mode, color: color ?? null, brightness: brightness ?? null });
+    return tauriInvoke("set_rgb", { mode, color: color ?? null, brightness: brightness ?? null });
   }
 
   getCharge() {
-    return invoke("get_charge_control");
+    return tauriInvoke("get_charge_control");
   }
 
   setChargeMode(mode: string) {
-    return invoke("set_charge_mode", { mode });
+    return tauriInvoke("set_charge_mode", { mode });
   }
 
   setChargeLimits(lower: number, upper: number) {
-    return invoke("set_charge_limits", { lower, upper });
+    return tauriInvoke("set_charge_limits", { lower, upper });
   }
 
   clearChargeLimits() {
-    return invoke("clear_charge_limits");
+    return tauriInvoke("clear_charge_limits");
   }
 
   setChargeCurrent(milliamps: number) {
-    return invoke("set_charge_current", { milliamps });
+    return tauriInvoke("set_charge_current", { milliamps });
   }
 
   usbPorts() {
-    return invoke<UsbPortStatus[]>("get_usb_ports");
+    return tauriInvoke<UsbPortStatus[]>("get_usb_ports");
   }
 
   cbi() {
-    return invoke<CbiEntry[]>("get_cbi");
+    return tauriInvoke<CbiEntry[]>("get_cbi");
   }
 
   tabletMode() {
-    return invoke<boolean | null>("get_tablet_mode");
+    return tauriInvoke<boolean | null>("get_tablet_mode");
   }
 
   diagnostics(selected: string) {
-    return invoke<string>("diagnostics", { selected });
+    return tauriInvoke<string>("diagnostics", { selected });
   }
 
   supportBundle() {
-    return invoke<string>("support_bundle");
+    return tauriInvoke<string>("support_bundle");
   }
 
   async loadProfiles(): Promise<FanProfile[]> {
-    const raw = await invoke<string>("get_fan_json");
+    const raw = await tauriInvoke<string>("get_fan_json");
     return JSON.parse(raw) as FanProfile[];
   }
 
   saveProfiles(profiles: FanProfile[]) {
-    return invoke("local_storage", {
+    return tauriInvoke("local_storage", {
       function: "save",
       option: "profiles",
       value: JSON.stringify(profiles),
@@ -155,70 +170,70 @@ export class EcService {
   }
 
   storageGet(option: string) {
-    return invoke<string>("local_storage", { function: "get", option, value: "" });
+    return tauriInvoke<string>("local_storage", { function: "get", option, value: "" });
   }
 
   storageSet(option: string, value: string) {
-    return invoke("local_storage", { function: "save", option, value });
+    return tauriInvoke("local_storage", { function: "save", option, value });
   }
 
   setLightbar(on: boolean) {
-    return invoke("set_lightbar", { on });
+    return tauriInvoke("set_lightbar", { on });
   }
 
   setPowerLed(on: boolean) {
-    return invoke("set_power_led", { on });
+    return tauriInvoke("set_power_led", { on });
   }
 
   setUsbChargeMode(port: number, mode: number) {
-    return invoke("set_usb_charge_mode", { port, mode });
+    return tauriInvoke("set_usb_charge_mode", { port, mode });
   }
 
   setActivityLight(selected: string) {
-    return invoke("change_activity_light", { selected });
+    return tauriInvoke("change_activity_light", { selected });
   }
 
   autostart(value: boolean) {
-    return invoke("autostart", { value });
+    return tauriInvoke("autostart", { value });
   }
 
   getAutostart() {
-    return invoke<boolean>("get_autostart");
+    return tauriInvoke<boolean>("get_autostart");
   }
 
   setZoom(scale: number) {
-    return invoke("setzoom", { scale });
+    return tauriInvoke("setzoom", { scale });
   }
 
   resetApp() {
-    return invoke("reset");
+    return tauriInvoke("reset");
   }
 
   os() {
-    return invoke<string>("os");
+    return tauriInvoke<string>("os");
   }
 
   remapJson(hardReset: boolean) {
-    return invoke<string>("get_remap_json", { hardReset });
+    return tauriInvoke<string>("get_remap_json", { hardReset });
   }
 
   setRemap(params: string) {
-    return invoke("set_remap", { params });
+    return tauriInvoke("set_remap", { params });
   }
 
   resetRemap() {
-    return invoke("reset_remap");
+    return tauriInvoke("reset_remap");
   }
 
   linuxKeymapHelp() {
-    return invoke<string>("linux_keymap_help");
+    return tauriInvoke<string>("linux_keymap_help");
   }
 
   copy(text: string) {
-    return invoke("copy", { text });
+    return tauriInvoke("copy", { text });
   }
 
   saveFile(filename: string, content: string) {
-    return invoke("save", { filename, content });
+    return tauriInvoke("save", { filename, content });
   }
 }

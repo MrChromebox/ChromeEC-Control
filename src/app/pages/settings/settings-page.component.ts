@@ -28,12 +28,16 @@ export class SettingsPageComponent implements OnInit {
     } catch {
       this.autostart = false;
     }
-    this.startTray = (await this.ec.storageGet("start_app_tray")) === "true";
-    this.closeTray = (await this.ec.storageGet("app_tray")) === "true";
-    this.fanBoot = (await this.ec.storageGet("fan_boot")) === "true";
-    const zoom = await this.ec.storageGet("zoom");
-    if (zoom) {
-      this.zoom = Number(zoom) || 1;
+    try {
+      this.startTray = (await this.ec.storageGet("start_app_tray")) === "true";
+      this.closeTray = (await this.ec.storageGet("app_tray")) === "true";
+      this.fanBoot = (await this.ec.storageGet("fan_boot")) === "true";
+      const zoom = await this.ec.storageGet("zoom");
+      if (zoom) {
+        this.zoom = Number(zoom) || 1;
+      }
+    } catch {
+      /* Preview without the desktop backend keeps the defaults. */
     }
   }
 
