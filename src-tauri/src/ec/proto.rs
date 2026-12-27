@@ -49,6 +49,9 @@ pub const EC_MEMMAP_BATT_UNKNOWN: i32 = -1;
 
 pub const EC_BATT_FLAG_AC_PRESENT: u8 = 0x01;
 pub const EC_BATT_FLAG_BATT_PRESENT: u8 = 0x02;
+pub const EC_BATT_FLAG_DISCHARGING: u8 = 0x04;
+pub const USB_PD_PORT_POWER_SINK: u8 = 2;
+pub const USB_PD_PORT_POWER_SINK_NOT_CHARGING: u8 = 3;
 
 pub const EC_TEMP_SENSOR_ENTRIES: usize = 16;
 pub const EC_TEMP_SENSOR_B_ENTRIES: usize = 8;

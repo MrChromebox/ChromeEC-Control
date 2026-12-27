@@ -42,7 +42,8 @@ pub struct BatteryStatus {
     pub ac: bool,
     pub soc: i32,
     pub voltage_mv: i32,
-    pub current_ma: i32,
+    pub current_ma: Option<i32>,
+    pub charger_current_ma: Option<i32>,
     pub adapter_watts: Option<u8>,
 }
 
@@ -87,6 +88,8 @@ pub struct Capabilities {
     pub thermal: bool,
     pub charge_control: bool,
     pub charge_control_version: u8,
+    pub charge_current_limit: bool,
+    pub charge_current_limit_version: u8,
     pub activity_light: bool,
 }
 
@@ -375,6 +378,10 @@ impl EcClient {
                 if let Some(ver) = self.highest_version(EC_CMD_CHARGE_CONTROL, 3) {
                     caps.charge_control = ver >= 1;
                     caps.charge_control_version = ver as u8;
+                }
+                if let Some(ver) = self.highest_version(EC_CMD_CHARGE_CURRENT_LIMIT, 1) {
+                    caps.charge_current_limit = true;
+                    caps.charge_current_limit_version = ver as u8;
                 }
             }
             Transport::Ectool => {
@@ -900,6 +907,14 @@ impl EcClient {
 
     pub fn set_charge_limits(&self, lower: i8, upper: i8) -> Result<(), String> {
         let (lower, upper) = crate::custom_fan::validate_charge_limits(lower, upper)?;
+        self.apply_charge_limits(Some((lower, upper)))
+    }
+
+    pub fn clear_charge_limits(&self) -> Result<(), String> {
+        self.apply_charge_limits(None)
+    }
+
+    fn apply_charge_limits(&self, limits: Option<(i8, i8)>) -> Result<(), String> {
         match &self.transport {
             _ if self.is_native() => {
                 let version = self
@@ -907,6 +922,27 @@ impl EcClient {
                     .ok_or("Charge control is not supported")?;
                 if version < 2 {
                     return Err("Battery sustainer requires charge control v2+".into());
+                }
+                let current = self.charge_native();
+                let (lower, upper) = limits.unwrap_or((-1, -1));
+                if current.sustain_enabled == limits.is_some()
+                    && current.lower == lower
+                    && current.upper == upper
+                    && (version < 3 || current.flags == 0)
+                {
+                    return Ok(());
+                }
+                // Coreboot clears the sustainer before applying new limits.
+                let clear = EcParamsChargeControl {
+                    mode: CHARGE_CONTROL_NORMAL,
+                    cmd: EC_CHARGE_CONTROL_CMD_SET,
+                    flags: 0,
+                    sustain_lower: -1,
+                    sustain_upper: -1,
+                };
+                self.cmd(version, EC_CMD_CHARGE_CONTROL, as_bytes(&clear), 0)?;
+                if limits.is_none() {
+                    return Ok(());
                 }
                 let params = EcParamsChargeControl {
                     mode: CHARGE_CONTROL_NORMAL,
@@ -918,13 +954,19 @@ impl EcClient {
                 self.cmd(version, EC_CMD_CHARGE_CONTROL, as_bytes(&params), 0)?;
                 Ok(())
             }
-            Transport::Ectool => execute::run_ectool(&[
-                "chargecontrol",
-                "normal",
-                &lower.to_string(),
-                &upper.to_string(),
-            ])
-            .map(|_| ()),
+            Transport::Ectool => {
+                if let Some((lower, upper)) = limits {
+                    execute::run_ectool(&[
+                        "chargecontrol",
+                        "normal",
+                        &lower.to_string(),
+                        &upper.to_string(),
+                    ])
+                    .map(|_| ())
+                } else {
+                    execute::run_ectool(&["chargecontrol", "normal"]).map(|_| ())
+                }
+            }
             _ => unreachable!("native transport is handled above"),
         }
     }
@@ -932,6 +974,9 @@ impl EcClient {
     pub fn set_charge_current(&self, milliamps: u32) -> Result<(), String> {
         match &self.transport {
             _ if self.is_native() => {
+                let version = self
+                    .highest_version(EC_CMD_CHARGE_CURRENT_LIMIT, 1)
+                    .ok_or("Charge current limit is not supported")?;
                 let params = EcParamsCurrentLimit { limit: milliamps };
                 self.cmd(0, EC_CMD_CHARGE_CURRENT_LIMIT, as_bytes(&params), 0)?;
                 Ok(())
@@ -969,9 +1014,17 @@ impl EcClient {
                 if resp.batt_state_of_charge > 0 || status.soc == 0 {
                     status.soc = resp.batt_state_of_charge;
                 }
-                status.voltage_mv = resp.chg_voltage;
-                status.current_ma = resp.chg_current;
+                if status.voltage_mv == 0 {
+                    status.voltage_mv = resp.chg_voltage;
+                }
+                status.charger_current_ma = Some(resp.chg_current);
+                if status.current_ma.unwrap_or(0) == 0 && resp.chg_current != 0 {
+                    status.current_ma = Some(resp.chg_current);
+                }
             }
+        }
+        if status.adapter_watts.is_none() {
+            status.adapter_watts = self.adapter_watts_from_pd();
         }
         if let Some(info) = self.power_info() {
             if info.ac_adapter_100pct > 0 {
@@ -1036,24 +1089,48 @@ impl EcClient {
 
     fn battery_memmap(&self) -> BatteryStatus {
         let mut status = BatteryStatus::default();
-        let flag = self
-            .memmap(EC_MEMMAP_BATT_FLAG, 1)
-            .ok()
-            .and_then(|b| b.first().copied())
+        // Read the dynamic battery block in one shot so voltage, rate,
+        // capacity, and flags stay consistent.
+        let block = self.memmap(EC_MEMMAP_BATT_VOLT, 13).ok();
+        let flag = block
+            .as_ref()
+            .and_then(|bytes| bytes.get(12).copied())
+            .or_else(|| {
+                self.memmap(EC_MEMMAP_BATT_FLAG, 1)
+                    .ok()
+                    .and_then(|b| b.first().copied())
+            })
             .unwrap_or(0);
         status.present = flag & EC_BATT_FLAG_BATT_PRESENT != 0;
         status.ac = flag & EC_BATT_FLAG_AC_PRESENT != 0;
-        if let Some(voltage) = self.memmap_i32(EC_MEMMAP_BATT_VOLT) {
+        let voltage = block
+            .as_ref()
+            .and_then(|bytes| le_i32(bytes, 0))
+            .or_else(|| self.memmap_i32(EC_MEMMAP_BATT_VOLT));
+        if let Some(voltage) = voltage {
             if voltage != EC_MEMMAP_BATT_UNKNOWN {
                 status.voltage_mv = voltage;
             }
         }
-        if let Some(rate) = self.memmap_i32(EC_MEMMAP_BATT_RATE) {
+        let rate = block
+            .as_ref()
+            .and_then(|bytes| le_i32(bytes, 4))
+            .or_else(|| self.memmap_i32(EC_MEMMAP_BATT_RATE));
+        if let Some(rate) = rate {
             if rate != EC_MEMMAP_BATT_UNKNOWN {
-                status.current_ma = rate;
+                // EC memmap stores the absolute present rate; flags give sign.
+                let magnitude = rate.abs();
+                status.current_ma = Some(if flag & EC_BATT_FLAG_DISCHARGING != 0 {
+                    -magnitude
+                } else {
+                    magnitude
+                });
             }
         }
-        let cap = self.memmap_i32(EC_MEMMAP_BATT_CAP);
+        let cap = block
+            .as_ref()
+            .and_then(|bytes| le_i32(bytes, 8))
+            .or_else(|| self.memmap_i32(EC_MEMMAP_BATT_CAP));
         let full = self
             .memmap_i32(EC_MEMMAP_BATT_LFCC)
             .filter(|v| *v > 0)
@@ -1067,9 +1144,45 @@ impl EcClient {
         status
     }
 
+    fn adapter_watts_from_pd(&self) -> Option<u8> {
+        let ports = self.pd_port_count();
+        let mut best_mw = 0u32;
+        for port in 0..ports {
+            let params = EcParamsUsbPdPowerInfo { port };
+            let Ok(bytes) = self.cmd(
+                0,
+                EC_CMD_USB_PD_POWER_INFO,
+                as_bytes(&params),
+                std::mem::size_of::<EcResponseUsbPdPowerInfo>(),
+            ) else {
+                continue;
+            };
+            let Ok(info) = from_bytes::<EcResponseUsbPdPowerInfo>(&bytes) else {
+                continue;
+            };
+            if info.role != USB_PD_PORT_POWER_SINK
+                && info.role != USB_PD_PORT_POWER_SINK_NOT_CHARGING
+            {
+                continue;
+            }
+            let mw = if info.max_power > 0 {
+                info.max_power
+            } else {
+                u32::from(info.meas.voltage_max) * u32::from(info.meas.current_max) / 1000
+            };
+            best_mw = best_mw.max(mw);
+        }
+        let watts = best_mw / 1000;
+        if watts == 0 {
+            None
+        } else {
+            Some(watts.min(u8::MAX as u32) as u8)
+        }
+    }
+
     fn memmap_i32(&self, offset: u8) -> Option<i32> {
         let bytes = self.memmap(offset, 4).ok()?;
-        Some(i32::from_le_bytes(bytes.try_into().ok()?))
+        le_i32(&bytes, 0)
     }
 
     pub fn usb_ports(&self) -> Vec<UsbPortStatus> {
@@ -1311,6 +1424,11 @@ impl EcClient {
             charge: self.charge_control(),
         }
     }
+}
+
+fn le_i32(bytes: &[u8], offset: usize) -> Option<i32> {
+    let slice = bytes.get(offset..offset + 4)?;
+    Some(i32::from_le_bytes(slice.try_into().ok()?))
 }
 
 fn ectool_hello() -> Result<(), String> {

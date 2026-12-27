@@ -19,6 +19,8 @@ export interface Capabilities {
   thermal: boolean;
   charge_control: boolean;
   charge_control_version: number;
+  charge_current_limit: boolean;
+  charge_current_limit_version: number;
   activity_light: boolean;
 }
 
@@ -53,7 +55,8 @@ export interface BatteryStatus {
   ac: boolean;
   soc: number;
   voltage_mv: number;
-  current_ma: number;
+  current_ma: number | null;
+  charger_current_ma: number | null;
   adapter_watts: number | null;
 }
 

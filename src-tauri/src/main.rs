@@ -103,6 +103,7 @@ fn set_charge_limits(state: State<AppState>, lower: i8, upper: i8) -> Result<(),
     state
         .ec
         .with_client(|c| c.set_charge_limits(lower, upper))?;
+    store::set("charge_override", "true");
     store::set("charge_lower", &lower.to_string());
     store::set("charge_upper", &upper.to_string());
     state.ec.persist_charge();
@@ -110,8 +111,17 @@ fn set_charge_limits(state: State<AppState>, lower: i8, upper: i8) -> Result<(),
 }
 
 #[tauri::command(async)]
+fn clear_charge_limits(state: State<AppState>) -> Result<(), String> {
+    state.ec.with_client(|c| c.clear_charge_limits())?;
+    store::set("charge_override", "false");
+    Ok(())
+}
+
+#[tauri::command(async)]
 fn set_charge_current(state: State<AppState>, milliamps: u32) -> Result<(), String> {
-    state.ec.with_client(|c| c.set_charge_current(milliamps))
+    state.ec.with_client(|c| c.set_charge_current(milliamps))?;
+    store::set("charge_current_limit", &milliamps.to_string());
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -435,6 +445,7 @@ fn main() {
                     }
                     "charge_80" => {
                         let _ = ec_tray.with_client(|c| c.set_charge_limits(60, 80));
+                        store::set("charge_override", "true");
                         store::set("charge_lower", "60");
                         store::set("charge_upper", "80");
                     }
@@ -478,6 +489,7 @@ fn main() {
             get_charge_control,
             set_charge_mode,
             set_charge_limits,
+            clear_charge_limits,
             set_charge_current,
             get_usb_ports,
             get_cbi,

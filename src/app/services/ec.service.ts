@@ -30,6 +30,8 @@ const DEFAULT_CAPS: Capabilities = {
   thermal: false,
   charge_control: false,
   charge_control_version: 0,
+  charge_current_limit: false,
+  charge_current_limit_version: 0,
   activity_light: false,
 };
 
@@ -109,6 +111,10 @@ export class EcService {
 
   setChargeLimits(lower: number, upper: number) {
     return invoke("set_charge_limits", { lower, upper });
+  }
+
+  clearChargeLimits() {
+    return invoke("clear_charge_limits");
   }
 
   setChargeCurrent(milliamps: number) {

@@ -10,8 +10,10 @@ const BOARD_KEYS: &[&str] = &[
     "fan_curve",
     "profiles",
     "fan_boot",
+    "charge_override",
     "charge_lower",
     "charge_upper",
+    "charge_current_limit",
     "rgb_profile",
     "keyboard_backup",
 ];

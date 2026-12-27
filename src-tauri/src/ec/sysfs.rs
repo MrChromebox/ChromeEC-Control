@@ -101,8 +101,7 @@ pub fn battery() -> BatteryStatus {
             .unwrap_or(0);
         status.current_ma = read_trim(bat.join("current_now"))
             .and_then(|v| v.parse::<i32>().ok())
-            .map(|v| v / 1000)
-            .unwrap_or(0);
+            .map(|v| v / 1000);
     }
     if ac.exists() {
         status.ac = read_trim(ac.join("online")).as_deref() == Some("1");

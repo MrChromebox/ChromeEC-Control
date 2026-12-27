@@ -8,6 +8,7 @@
   <p>Adapter rating: {{ status?.battery?.adapter_watts ?? "—" }} W</p>
   <p>Voltage: {{ status?.battery?.voltage_mv ?? "—" }} mV</p>
   <p>Current: {{ status?.battery?.current_ma ?? "—" }} mA</p>
+  <p>Charger current: {{ status?.battery?.charger_current_ma ?? "—" }} mA</p>
   <p>Mode: {{ charge?.mode || "—" }}</p>
   @if (charge?.sustain_enabled) {
     <p>Sustainer: {{ charge!.lower }}–{{ charge!.upper }}%</p>

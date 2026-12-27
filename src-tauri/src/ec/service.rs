@@ -164,6 +164,7 @@ impl EcService {
     pub fn persist_charge(&self) {
         if let Ok(charge) = self.with_client(|c| Ok(c.charge_control())) {
             if charge.sustain_enabled {
+                store::set("charge_override", "true");
                 store::set("charge_lower", &charge.lower.to_string());
                 store::set("charge_upper", &charge.upper.to_string());
             }
@@ -175,11 +176,16 @@ impl EcService {
         if mode == "custom" {
             let _ = self.set_fan_mode("custom", None);
         }
-        if let (Ok(lower), Ok(upper)) = (
-            store::get("charge_lower").parse::<i8>(),
-            store::get("charge_upper").parse::<i8>(),
-        ) {
-            let _ = self.with_client(|c| c.set_charge_limits(lower, upper));
+        let override_limits = store::get("charge_override");
+        if override_limits == "false" {
+            let _ = self.with_client(|c| c.clear_charge_limits());
+        } else if override_limits == "true" || override_limits.is_empty() {
+            if let (Ok(lower), Ok(upper)) = (
+                store::get("charge_lower").parse::<i8>(),
+                store::get("charge_upper").parse::<i8>(),
+            ) {
+                let _ = self.with_client(|c| c.set_charge_limits(lower, upper));
+            }
         }
     }
 }
