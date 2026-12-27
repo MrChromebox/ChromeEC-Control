@@ -3,6 +3,27 @@ import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
 import { FanProfile, StatusSnapshot } from "../../models";
 
+const DEFAULT_PROFILES: FanProfile[] = [
+  {
+    id: 0,
+    name: "Default",
+    array: [0, 10, 25, 40, 60, 80, 95, 100, 100, 100, 100, 100],
+    selected: true,
+  },
+  {
+    id: 1,
+    name: "Aggressive",
+    array: [0, 10, 40, 50, 60, 90, 100, 100, 100, 100, 100, 100],
+    selected: false,
+  },
+  {
+    id: 2,
+    name: "Quiet",
+    array: [0, 15, 20, 30, 40, 55, 90, 100, 100, 100, 100, 100],
+    selected: false,
+  },
+];
+
 @Component({
   selector: "app-fans",
   imports: [FormsModule],
@@ -11,7 +32,7 @@ import { FanProfile, StatusSnapshot } from "../../models";
 })
 export class FansComponent implements OnInit, OnDestroy {
   status: StatusSnapshot | null = null;
-  mode = "auto";
+  mode = "default";
   profiles: FanProfile[] = [];
   selected = 0;
   message = "";
@@ -23,13 +44,25 @@ export class FansComponent implements OnInit, OnDestroy {
   });
 
   async ngOnInit() {
-    this.profiles = await this.ec.loadProfiles();
+    try {
+      this.profiles = await this.ec.loadProfiles();
+    } catch {
+      this.profiles = DEFAULT_PROFILES.map((profile) => ({
+        ...profile,
+        array: [...profile.array],
+      }));
+    }
     const current = this.profiles.findIndex((profile) => profile.selected);
     this.selected = current >= 0 ? current : 0;
-    const stored = await this.ec.storageGet("fan_mode");
-    if (stored) {
-      this.mode = stored;
+    try {
+      const stored = await this.ec.storageGet("fan_mode");
+      if (stored === "auto" || stored === "custom" || stored === "default") {
+        this.mode = stored;
+      }
+    } catch {
+      this.mode = "default";
     }
+    this.cdr.detectChanges();
   }
 
   ngOnDestroy() {
@@ -50,22 +83,63 @@ export class FansComponent implements OnInit, OnDestroy {
     }
   }
 
-  async saveProfiles() {
-    this.profiles.forEach((profile, index) => (profile.selected = index === this.selected));
-    await this.ec.saveProfiles(this.profiles);
-    if (this.mode === "custom") {
-      await this.apply("custom");
+  async selectProfile() {
+    const current = this.profiles[this.selected];
+    if (!current) {
+      return;
+    }
+    this.profiles.forEach((profile) => (profile.selected = profile.id === current.id));
+    try {
+      const stored = await this.ec.loadProfiles();
+      if (!stored.some((profile) => profile.id === current.id)) {
+        stored.push({ ...current, selected: true });
+      }
+      stored.forEach((profile) => (profile.selected = profile.id === current.id));
+      await this.ec.saveProfiles(stored);
+      if (this.mode === "custom") {
+        await this.apply("custom");
+      }
+    } catch (err) {
+      this.message = String(err);
     }
   }
 
-  addProfile() {
-    const id = this.profiles.length;
+  async saveProfile() {
+    this.message = "";
+    const current = this.profiles[this.selected];
+    if (!current) {
+      return;
+    }
+    try {
+      const stored = await this.ec.loadProfiles();
+      const index = stored.findIndex((profile) => profile.id === current.id);
+      const next = { ...current, array: [...current.array], selected: true };
+      if (index >= 0) {
+        stored[index] = next;
+      } else {
+        stored.push(next);
+      }
+      stored.forEach((profile) => (profile.selected = profile.id === current.id));
+      await this.ec.saveProfiles(stored);
+      this.profiles.forEach((profile) => (profile.selected = profile.id === current.id));
+      if (this.mode === "custom") {
+        await this.apply("custom");
+      }
+      this.message = "Profile saved.";
+    } catch (err) {
+      this.message = String(err);
+    }
+  }
+
+  async addProfile() {
+    const id = this.profiles.reduce((max, profile) => Math.max(max, profile.id), -1) + 1;
     this.profiles.push({
       id,
       name: `Profile ${id + 1}`,
       array: [0, 10, 25, 40, 60, 80, 95, 100, 100, 100, 100, 100],
       selected: false,
     });
-    this.selected = id;
+    this.selected = this.profiles.length - 1;
+    await this.selectProfile();
   }
 }

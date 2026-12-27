@@ -1,19 +1,86 @@
-.modes, section { margin-bottom: 16px; }
-button, select, input {
+h1 {
+  margin-top: 0;
+}
+
+.panel {
+  background: #222224;
+  border-radius: 8px;
+  padding: 8px 18px 16px;
+  max-width: 640px;
+}
+
+.block + .block {
+  border-top: 1px solid #333336;
+  margin-top: 8px;
+  padding-top: 12px;
+}
+
+h2 {
+  font-size: 1rem;
+  margin: 8px 0 10px;
+}
+
+h3 {
+  font-size: 0.92rem;
+  margin: 10px 0 6px;
+}
+
+.fan + .fan {
+  margin-top: 8px;
+}
+
+dl {
+  margin: 0;
+}
+
+dl > div {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 8px 16px;
+  padding: 3px 0;
+}
+
+dt {
+  color: #b8b8bc;
+}
+
+dd {
+  margin: 0;
+}
+
+p {
+  margin: 4px 0;
+}
+
+.modes,
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+button,
+select,
+input {
   background: #2e2e30;
   color: #fff;
   border: 1px solid #444;
   border-radius: 6px;
   padding: 6px 10px;
-  margin-right: 6px;
 }
-button.active { background: #3d6b4f; }
+
+button.active {
+  background: #3d6b4f;
+}
+
 .curve {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   gap: 8px;
   margin: 12px 0;
 }
+
 .bars {
   display: flex;
   align-items: flex-end;
@@ -21,9 +88,13 @@ button.active { background: #3d6b4f; }
   height: 80px;
   margin-bottom: 12px;
 }
+
 .bars span {
   flex: 1;
   background: #6aa84f;
   min-height: 2px;
 }
-.error { color: #e08585; }
+
+.error {
+  color: #e08585;
+}

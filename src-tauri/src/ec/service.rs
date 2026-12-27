@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FanMode {
+    Default,
     Auto,
     Max,
     Custom,
@@ -29,7 +30,7 @@ impl EcService {
         let service = Arc::new(Self {
             client: Mutex::new(None),
             caps: Mutex::new(Capabilities::default()),
-            fan_mode: Mutex::new(FanMode::Auto),
+            fan_mode: Mutex::new(FanMode::Default),
             curve: Mutex::new(vec![0, 10, 25, 40, 60, 80, 95, 100, 100, 100, 100, 100]),
             last_heartbeat: Mutex::new(Instant::now()),
             last_duty: Mutex::new(0),
@@ -115,6 +116,16 @@ impl EcService {
         if let Some(curve) = curve {
             *self.curve.lock().unwrap() = curve;
         }
+        if mode == "default" {
+            let was_custom = *self.fan_mode.lock().unwrap() == FanMode::Custom;
+            *self.fan_mode.lock().unwrap() = FanMode::Default;
+            if was_custom {
+                if let Some(client) = self.client.lock().unwrap().as_ref() {
+                    let _ = client.set_fan_auto();
+                }
+            }
+            return Ok(());
+        }
         let client = self.client.lock().unwrap();
         let client = client.as_ref().ok_or("EC is not connected")?;
         match mode {
@@ -136,7 +147,9 @@ impl EcService {
     }
 
     pub fn restore_auto(&self) {
-        let _ = self.set_fan_mode("auto", None);
+        if *self.fan_mode.lock().unwrap() == FanMode::Custom {
+            let _ = self.set_fan_mode("auto", None);
+        }
     }
 
     pub fn with_client<T>(
