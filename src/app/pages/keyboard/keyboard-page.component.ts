@@ -3,6 +3,11 @@ import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
 import { Capabilities, StatusSnapshot } from "../../models";
 
+interface RemapKey {
+  make_code: number;
+  make_code_hex?: string;
+}
+
 interface RemapConfig {
   index: number;
   left_ctrl: string;
@@ -13,6 +18,8 @@ interface RemapConfig {
   right_ctrl: string;
   right_alt: string;
   right_shift: string;
+  original_key?: RemapKey;
+  remapped_key?: RemapKey | null;
   remap_vivaldi_to_fn: boolean;
 }
 
@@ -39,6 +46,7 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
   linuxHelp = "";
   remap: ConfigFileJson | null = null;
   message = "";
+  dragging = false;
   private readonly ec = inject(EcService);
   private readonly cdr = inject(ChangeDetectorRef);
   private capSub = this.ec.caps$.subscribe((caps) => {
@@ -47,30 +55,40 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
   });
   private statusSub = this.ec.status$.subscribe((status) => {
     this.status = status;
-    if (status?.keyboard_backlight != null) {
+    if (!this.dragging && status?.keyboard_backlight != null) {
       this.brightness = status.keyboard_backlight;
     }
     this.cdr.markForCheck();
   });
 
   async ngOnInit() {
-    this.os = await this.ec.os();
-    const stored = await this.ec.storageGet("rgb_profile");
-    if (stored) {
-      try {
+    try {
+      this.os = await this.ec.os();
+    } catch {
+      this.os = "linux";
+    }
+    try {
+      const stored = await this.ec.storageGet("rgb_profile");
+      if (stored) {
         const profile = JSON.parse(stored) as { mode: string; color: string; brightness: number };
         this.rgbMode = profile.mode;
         this.rgbColor = profile.color;
         this.rgbBrightness = profile.brightness;
-      } catch {
-        /* keep defaults */
       }
+    } catch {
+      /* keep defaults */
     }
     if (this.os === "windows") {
       await this.loadRemap(false);
     } else {
-      this.linuxHelp = await this.ec.linuxKeymapHelp();
+      try {
+        this.linuxHelp = await this.ec.linuxKeymapHelp();
+      } catch {
+        this.linuxHelp =
+          "On Linux, remap Search, Fn, and top-row keys with desktop keyboard settings, hwdb, or keyd.";
+      }
     }
+    this.cdr.detectChanges();
   }
 
   ngOnDestroy() {
@@ -86,6 +104,18 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
     } catch (err) {
       this.message = String(err);
     }
+  }
+
+  async endDrag() {
+    this.dragging = false;
+    await this.setBacklight();
+  }
+
+  keyLabel(key?: RemapKey | null): string {
+    if (!key || (!key.make_code && !key.make_code_hex)) {
+      return "—";
+    }
+    return key.make_code_hex || `0x${key.make_code.toString(16).toUpperCase()}`;
   }
 
   async applyRgb() {
