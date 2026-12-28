@@ -43,7 +43,7 @@
     }
   },
   "productName": "chrultrabook-tools",
-  "version": "3.1.7",
+  "version": "4.0.0",
   "identifier": "com.chrultrabook.tools",
   "plugins": {},
   "app": {
