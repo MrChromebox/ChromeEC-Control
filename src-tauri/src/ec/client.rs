@@ -1965,20 +1965,53 @@ impl EcClient {
     }
 
     pub fn tablet_mode(&self) -> Option<bool> {
-        if !tablet_mode_present() {
+        if let Some(supported) = self.mkbp_switches(EC_MKBP_INFO_SUPPORTED) {
+            if supported & EC_MKBP_TABLET_MODE != 0 {
+                if let Some(current) = self.mkbp_switches(EC_MKBP_INFO_CURRENT) {
+                    return Some(current & EC_MKBP_TABLET_MODE != 0);
+                }
+                return os_tablet_mode();
+            }
+        }
+        // Host memmap 0x09 is temp sensor 9, not ACPI TBMD. Require a real
+        // tablet source, and skip clamshells that have neither a tablet
+        // switch nor accelerometers.
+        if !self.accel_present() {
             return None;
         }
-        match &self.transport {
-            _ if self.is_native() => self
-                .memmap(0x09, 1)
-                .ok()
-                .and_then(|v| v.first().copied())
-                .map(|v| v & 1 == 1),
-            Transport::Ectool => execute::run_ectool(&["tabletmode"])
-                .ok()
-                .map(|t| t.to_lowercase().contains("tablet")),
-            _ => unreachable!("native transport is handled above"),
+        os_tablet_mode()
+    }
+
+    fn accel_present(&self) -> bool {
+        if self
+            .get_features()
+            .is_some_and(|flags| feature_set(flags, EC_FEATURE_MOTION_SENSE))
+        {
+            return true;
         }
+        self.memmap(EC_MEMMAP_ACC_STATUS, 1)
+            .ok()
+            .and_then(|v| v.first().copied())
+            .is_some_and(|status| status & EC_MEMMAP_ACC_STATUS_PRESENCE_BIT != 0)
+    }
+
+    fn mkbp_switches(&self, info_type: u8) -> Option<u32> {
+        if !self.is_native() {
+            return None;
+        }
+        let version = self.highest_version(EC_CMD_MKBP_INFO, 1)?;
+        if version < 1 {
+            return None;
+        }
+        let params = EcParamsMkbpInfo {
+            info_type,
+            event_type: EC_MKBP_EVENT_SWITCH,
+        };
+        let bytes = self
+            .cmd(version, EC_CMD_MKBP_INFO, as_bytes(&params), 4)
+            .ok()?;
+        let raw: [u8; 4] = bytes.get(..4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(raw))
     }
 
     pub fn snapshot(&self) -> StatusSnapshot {
@@ -2060,29 +2093,107 @@ fn ectool_hello() -> Result<(), String> {
     }
 }
 
-fn tablet_mode_present() -> bool {
+fn os_tablet_mode() -> Option<bool> {
     #[cfg(windows)]
     {
-        use winreg::enums::*;
-        use winreg::RegKey;
-        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-        return hklm
-            .open_subkey(r"SYSTEM\CurrentControlSet\Enum\ACPI\GOOG0006")
-            .is_ok();
+        if !windows_tablet_device_present() {
+            return None;
+        }
+        return windows_tablet_mode();
     }
     #[cfg(target_os = "linux")]
     {
-        return std::fs::read_dir("/sys/bus/acpi/devices")
-            .ok()
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|entry| entry.file_name().to_string_lossy().starts_with("GOOG0006"));
+        linux_tablet_mode()
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
-        false
+        None
     }
+}
+
+#[cfg(windows)]
+fn windows_tablet_device_present() -> bool {
+    use winreg::enums::*;
+    use winreg::RegKey;
+    const CONFIGFLAG_DISABLED: u32 = 0x0000_0001;
+    const CONFIGFLAG_REMOVED: u32 = 0x0000_0002;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let Ok(root) = hklm.open_subkey(r"SYSTEM\CurrentControlSet\Enum\ACPI\GOOG0006") else {
+        return false;
+    };
+    root.enum_keys().flatten().any(|name| {
+        let Ok(instance) = root.open_subkey(&name) else {
+            return false;
+        };
+        let flags: u32 = instance.get_value("ConfigFlags").unwrap_or(0);
+        flags & (CONFIGFLAG_DISABLED | CONFIGFLAG_REMOVED) == 0
+    })
+}
+
+#[cfg(windows)]
+fn windows_tablet_mode() -> Option<bool> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CONVERTIBLESLATEMODE};
+    // 0 means slate/tablet; a clamshell reports a nonzero laptop state.
+    Some(unsafe { GetSystemMetrics(SM_CONVERTIBLESLATEMODE) } == 0)
+}
+
+#[cfg(target_os = "linux")]
+fn linux_tablet_mode() -> Option<bool> {
+    const SW_TABLET_MODE: u32 = 1;
+    let entries = std::fs::read_dir("/sys/class/input").ok()?;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("event") {
+            continue;
+        }
+        let sw_path = entry.path().join("device/capabilities/sw");
+        let Ok(sw) = std::fs::read_to_string(&sw_path) else {
+            continue;
+        };
+        let bits = sw
+            .split_whitespace()
+            .next()
+            .and_then(|word| u64::from_str_radix(word, 16).ok())
+            .unwrap_or(0);
+        if bits & (1 << SW_TABLET_MODE) == 0 {
+            continue;
+        }
+        if let Some(state) = linux_input_tablet_switch(&name) {
+            return Some(state);
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn linux_input_tablet_switch(event: &str) -> Option<bool> {
+    use std::fs::OpenOptions;
+    use std::os::unix::io::AsRawFd;
+
+    const SW_TABLET_MODE: usize = 1;
+    let file = OpenOptions::new()
+        .read(true)
+        .open(format!("/dev/input/{event}"))
+        .ok()?;
+    let mut bits = [0u8; 8];
+    let rc = unsafe {
+        libc::ioctl(
+            file.as_raw_fd(),
+            eviocgsw(bits.len() as u32) as libc::Ioctl,
+            bits.as_mut_ptr(),
+        )
+    };
+    if rc < 0 {
+        return None;
+    }
+    Some(bits[SW_TABLET_MODE / 8] & (1 << (SW_TABLET_MODE % 8)) != 0)
+}
+
+#[cfg(target_os = "linux")]
+const fn eviocgsw(len: u32) -> u32 {
+    // EVIOCGSW(len) = _IOC(_IOC_READ, 'E', 0x1b, len)
+    (2 << 30) | (len << 16) | ((b'E' as u32) << 8) | 0x1b
 }
 
 pub fn board_name() -> String {

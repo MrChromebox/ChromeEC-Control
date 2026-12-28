@@ -21,6 +21,10 @@ pub const EC_CMD_LIGHTBAR_CMD: u16 = 0x0028;
 pub const EC_CMD_LED_CONTROL: u16 = 0x0029;
 pub const EC_CMD_USB_CHARGE_SET_MODE: u16 = 0x0030;
 pub const EC_CMD_MKBP_INFO: u16 = 0x0061;
+pub const EC_MKBP_INFO_SUPPORTED: u8 = 1;
+pub const EC_MKBP_INFO_CURRENT: u8 = 2;
+pub const EC_MKBP_EVENT_SWITCH: u8 = 4;
+pub const EC_MKBP_TABLET_MODE: u32 = 1 << 1;
 pub const EC_CMD_THERMAL_AUTO_FAN_CTRL: u16 = 0x0052;
 pub const EC_CMD_TEMP_SENSOR_GET_INFO: u16 = 0x0070;
 pub const EC_CMD_CHARGE_CONTROL: u16 = 0x0096;
@@ -49,6 +53,8 @@ pub const EC_MEMMAP_FAN: u8 = 0x10;
 pub const EC_MEMMAP_TEMP_SENSOR_B: u8 = 0x18;
 pub const EC_MEMMAP_THERMAL_VERSION: u8 = 0x23;
 pub const EC_MEMMAP_SWITCHES: u8 = 0x30;
+pub const EC_MEMMAP_ACC_STATUS: u8 = 0x90;
+pub const EC_MEMMAP_ACC_STATUS_PRESENCE_BIT: u8 = 1 << 7;
 pub const EC_MEMMAP_BATT_VOLT: u8 = 0x40;
 pub const EC_MEMMAP_BATT_RATE: u8 = 0x44;
 pub const EC_MEMMAP_BATT_CAP: u8 = 0x48;
@@ -105,6 +111,7 @@ pub const EC_FEATURE_THERMAL: u8 = 10;
 pub const EC_FEATURE_CHARGER: u8 = 16;
 pub const EC_FEATURE_BATTERY: u8 = 17;
 pub const EC_FEATURE_USB_PD: u8 = 22;
+pub const EC_FEATURE_MOTION_SENSE: u8 = 6;
 
 pub const EC_RGBKBD_SUBCMD_CLEAR: u8 = 1;
 pub const EC_RGBKBD_SUBCMD_DEMO: u8 = 2;
@@ -173,6 +180,7 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_USB_PD_POWER_INFO,
     EC_CMD_CHARGE_PORT_COUNT,
     EC_CMD_GET_CROS_BOARD_INFO,
+    EC_CMD_MKBP_INFO,
     EC_CMD_TYPEC_STATUS,
     EC_CMD_DISPLAY_SOC,
     EC_CMD_RGBKBD,
@@ -237,6 +245,13 @@ pub struct EcParamsReadMemmap {
 #[derive(Clone, Copy, Default)]
 pub struct EcParamsGetCmdVersionsV1 {
     pub cmd: u16,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsMkbpInfo {
+    pub info_type: u8,
+    pub event_type: u8,
 }
 
 #[repr(C, packed)]
@@ -738,6 +753,7 @@ mod tests {
         assert!(command_allowed(EC_CMD_CHARGE_CONTROL));
         assert!(command_allowed(EC_CMD_CHARGE_PORT_COUNT));
         assert!(command_allowed(EC_CMD_USB_PD_CONTROL));
+        assert!(command_allowed(EC_CMD_MKBP_INFO));
     }
 
     #[test]
