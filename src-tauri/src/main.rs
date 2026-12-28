@@ -382,7 +382,29 @@ fn restore_and_exit(app: &AppHandle) {
     app.exit(0);
 }
 
+fn run_cbmem_helper(flag: Option<&str>) -> i32 {
+    let Some(flag) = flag else {
+        eprintln!("cbmem helper needs -t, -c, or -c1");
+        return 1;
+    };
+    match cbmem::dump(&[flag]) {
+        Ok(text) => {
+            print!("{text}");
+            0
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            1
+        }
+    }
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--cbmem") {
+        std::process::exit(run_cbmem_helper(args.get(2).map(String::as_str)));
+    }
+
     let ec = EcService::new();
     tauri::Builder::default()
         .manage(AppState { ec: ec.clone() })

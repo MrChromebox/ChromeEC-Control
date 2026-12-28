@@ -141,32 +141,59 @@ pub fn run_ectool(arguments: &[&str]) -> Result<String, String> {
 }
 
 pub fn run_cbmem(arguments: &[&str]) -> Result<String, String> {
-    if let Ok(output) = crate::cbmem::dump(arguments) {
-        return Ok(finish_cbmem(arguments, output));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(output) = run(cbmem_path(), arguments) {
-            return Ok(finish_cbmem(arguments, output));
-        }
-        let helper = PathBuf::from("/usr/libexec/chrultrabook-tools/cbmem-helper");
-        if helper.is_file() {
-            let mut args = vec!["--".to_string()];
-            args.extend(arguments.iter().map(|s| s.to_string()));
-            let output = Command::new("pkexec")
-                .arg(&helper)
-                .args(&args)
-                .output()
-                .map_err(|e| format!("Failed to run cbmem helper: {e}"))?;
-            if output.status.success() {
-                return String::from_utf8(output.stdout)
-                    .map(|text| finish_cbmem(arguments, text))
-                    .map_err(|_| "cbmem output was not UTF-8".into());
+    match crate::cbmem::dump(arguments) {
+        Ok(output) => return Ok(finish_cbmem(arguments, output)),
+        Err(native_err) => {
+            #[cfg(target_os = "linux")]
+            {
+                // CBMEM sysfs nodes are mode 0600, and /dev/mem is root-only.
+                // Prompt once for admin rights and re-read through this binary.
+                if !is_root() {
+                    return run_cbmem_elevated(arguments)
+                        .map(|output| finish_cbmem(arguments, output));
+                }
+                if let Ok(output) = run(cbmem_path(), arguments) {
+                    return Ok(finish_cbmem(arguments, output));
+                }
+                return Err(native_err);
             }
-            return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+            #[cfg(not(target_os = "linux"))]
+            {
+                let _ = native_err;
+            }
         }
     }
     run(cbmem_path(), arguments).map(|text| finish_cbmem(arguments, text))
+}
+
+#[cfg(target_os = "linux")]
+fn is_root() -> bool {
+    unsafe { libc::geteuid() == 0 }
+}
+
+#[cfg(target_os = "linux")]
+fn run_cbmem_elevated(arguments: &[&str]) -> Result<String, String> {
+    let flag = match arguments {
+        ["-t"] | ["-c"] | ["-c1"] => arguments[0],
+        _ => return Err("Unsupported cbmem request".into()),
+    };
+    let exe = std::env::current_exe().map_err(|e| format!("Unable to find this binary: {e}"))?;
+    let output = Command::new("pkexec")
+        .arg(&exe)
+        .arg("--cbmem")
+        .arg(flag)
+        .output()
+        .map_err(|e| format!("Failed to request admin access for coreboot logs: {e}"))?;
+    if output.status.success() {
+        String::from_utf8(output.stdout).map_err(|_| "cbmem output was not UTF-8".into())
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if stderr.is_empty() {
+            Err("Admin access is required to read coreboot logs.".into())
+        } else {
+            Err(stderr)
+        }
+    }
 }
 
 fn finish_cbmem(arguments: &[&str], output: String) -> String {
