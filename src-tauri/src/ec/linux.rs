@@ -11,12 +11,6 @@ const fn ioc(dir: u32, ty: u32, nr: u32, size: u32) -> u32 {
 }
 
 const CROS_EC_DEV_IOCXCMD: u32 = ioc(IOC_READ | IOC_WRITE, CROS_EC_DEV_IOC, 0, 20);
-const CROS_EC_DEV_IOCRDMEM: u32 = ioc(
-    IOC_READ | IOC_WRITE,
-    CROS_EC_DEV_IOC,
-    1,
-    (8 + proto::EC_MEMMAP_SIZE) as u32,
-);
 
 #[repr(C)]
 struct CrosEcReadMem {
@@ -24,6 +18,15 @@ struct CrosEcReadMem {
     bytes: u32,
     buffer: [u8; proto::EC_MEMMAP_SIZE],
 }
+
+// Kernel ioctl numbers use sizeof(struct cros_ec_readmem). The 255-byte
+// buffer is padded to 264 bytes; 8+255=263 does not match and returns ENOTTY.
+const CROS_EC_DEV_IOCRDMEM: u32 = ioc(
+    IOC_READ | IOC_WRITE,
+    CROS_EC_DEV_IOC,
+    1,
+    std::mem::size_of::<CrosEcReadMem>() as u32,
+);
 
 pub struct LinuxEc {
     file: File,
