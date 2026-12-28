@@ -1,4 +1,4 @@
-<h1>USB-C / PD</h1>
+<div class="page-body">
 @for (port of ports; track port.port) {
   <article>
     <h2>Port {{ port.port }}</h2>
@@ -20,3 +20,4 @@
     <button type="button" (click)="applyChargeMode(port.port)">Apply USB charge mode</button>
   </article>
 }
+</div>

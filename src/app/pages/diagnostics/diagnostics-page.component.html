@@ -1,4 +1,4 @@
-<h1>Diagnostics</h1>
+<div class="page-body">
 <section>
   <select [(ngModel)]="selected" (ngModelChange)="onSelect()">
     @for (option of options; track option) {
@@ -10,3 +10,4 @@
   <button type="button" (click)="bundle()">Export support bundle</button>
 </section>
 <pre>{{ output }}</pre>
+</div>

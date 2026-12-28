@@ -45,7 +45,9 @@ nav a:hover {
 }
 
 main {
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   min-height: 0;
   padding: 20px 24px;
 }
