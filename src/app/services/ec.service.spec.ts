@@ -34,6 +34,8 @@ describe("EcService", () => {
             charge_control: true,
             charge_control_version: 3,
             activity_light: false,
+            fan_rpm_control: true,
+            fan_duty_control: true,
           };
         }
         if (cmd === "get_status") {

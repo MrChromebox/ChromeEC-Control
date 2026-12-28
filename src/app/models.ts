@@ -23,6 +23,8 @@ export interface Capabilities {
   charge_current_limit: boolean;
   charge_current_limit_version: number;
   activity_light: boolean;
+  fan_rpm_control: boolean;
+  fan_duty_control: boolean;
 }
 
 export interface TempReading {

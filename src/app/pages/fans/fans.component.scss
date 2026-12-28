@@ -2,7 +2,8 @@
   background: #222224;
   border-radius: 8px;
   padding: 8px 18px 16px;
-  max-width: 640px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .block + .block {
@@ -26,17 +27,28 @@ h3 {
 
 dl {
   margin: 0;
+  columns: 2;
+  column-gap: 32px;
 }
 
 dl > div {
   display: grid;
-  grid-template-columns: 180px 1fr;
-  gap: 8px 16px;
-  padding: 3px 0;
+  grid-template-columns: 1fr;
+  gap: 1px;
+  padding: 3px 0 7px;
+  min-width: 0;
+  break-inside: avoid;
+}
+
+@media (max-width: 900px) {
+  dl {
+    columns: 1;
+  }
 }
 
 dt {
   color: #b8b8bc;
+  font-size: 0.85rem;
 }
 
 dd {
@@ -67,6 +79,23 @@ input {
 
 button.active {
   background: #3d6b4f;
+}
+
+.set-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.set-row label {
+  display: grid;
+  gap: 4px;
+}
+
+.set-row input {
+  width: 120px;
 }
 
 .curve {

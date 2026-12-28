@@ -34,6 +34,8 @@ const DEFAULT_CAPS: Capabilities = {
   charge_current_limit: false,
   charge_current_limit_version: 0,
   activity_light: false,
+  fan_rpm_control: false,
+  fan_duty_control: false,
 };
 
 @Injectable({ providedIn: "root" })
@@ -90,8 +92,17 @@ export class EcService {
     });
   }
 
-  setFanMode(mode: string, curve?: number[]) {
-    return invoke("set_fan_mode", { mode, curve: curve ?? null });
+  setFanMode(
+    mode: string,
+    options?: { curve?: number[]; customKind?: string; rpm?: number; duty?: number },
+  ) {
+    return invoke("set_fan_mode", {
+      mode,
+      curve: options?.curve ?? null,
+      customKind: options?.customKind ?? null,
+      rpm: options?.rpm ?? null,
+      duty: options?.duty ?? null,
+    });
   }
 
   setKeyboardBacklight(percent: number) {

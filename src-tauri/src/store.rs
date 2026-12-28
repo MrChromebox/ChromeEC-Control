@@ -8,6 +8,9 @@ static STORE: Mutex<Option<Store>> = Mutex::new(None);
 const BOARD_KEYS: &[&str] = &[
     "fan_mode",
     "fan_curve",
+    "fan_custom_kind",
+    "fan_rpm",
+    "fan_duty",
     "profiles",
     "fan_boot",
     "charge_override",

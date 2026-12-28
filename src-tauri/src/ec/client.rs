@@ -105,6 +105,8 @@ pub struct Capabilities {
     pub charge_current_limit: bool,
     pub charge_current_limit_version: u8,
     pub activity_light: bool,
+    pub fan_rpm_control: bool,
+    pub fan_duty_control: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -438,6 +440,15 @@ impl EcClient {
         if !caps.fans && caps.fan_count > 0 {
             caps.fans = true;
         }
+        if caps.fans {
+            if self.is_native() {
+                caps.fan_rpm_control = self.command_supported(EC_CMD_PWM_SET_FAN_TARGET_RPM);
+                caps.fan_duty_control = self.command_supported(EC_CMD_PWM_SET_FAN_DUTY);
+            } else {
+                caps.fan_rpm_control = true;
+                caps.fan_duty_control = true;
+            }
+        }
         caps
     }
 
@@ -757,6 +768,28 @@ impl EcClient {
                 Ok(())
             }
             Transport::Ectool => execute::run_ectool(&["autofanctrl"]).map(|_| ()),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_fan_rpm(&self, rpm: u32) -> Result<(), String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                if self.highest_version(EC_CMD_PWM_SET_FAN_TARGET_RPM, 1) == Some(1) {
+                    for fan in self.fans() {
+                        let params = EcParamsFanRpmV1 {
+                            rpm,
+                            fan_idx: fan.index,
+                        };
+                        self.cmd(1, EC_CMD_PWM_SET_FAN_TARGET_RPM, as_bytes(&params), 0)?;
+                    }
+                } else {
+                    let params = EcParamsFanRpmV0 { rpm };
+                    self.cmd(0, EC_CMD_PWM_SET_FAN_TARGET_RPM, as_bytes(&params), 0)?;
+                }
+                Ok(())
+            }
+            Transport::Ectool => execute::run_ectool(&["fanset", &rpm.to_string()]).map(|_| ()),
             _ => unreachable!("native transport is handled above"),
         }
     }

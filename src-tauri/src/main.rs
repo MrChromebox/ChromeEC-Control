@@ -45,6 +45,9 @@ fn set_fan_mode(
     state: State<AppState>,
     mode: String,
     curve: Option<Vec<u8>>,
+    custom_kind: Option<String>,
+    rpm: Option<u32>,
+    duty: Option<u8>,
 ) -> Result<(), String> {
     store::set("fan_mode", &mode);
     if let Some(ref values) = curve {
@@ -53,7 +56,22 @@ fn set_fan_mode(
             &serde_json::to_string(values).unwrap_or_else(|_| "[]".into()),
         );
     }
-    state.ec.set_fan_mode(&mode, curve)
+    if let Some(ref kind) = custom_kind {
+        store::set("fan_custom_kind", kind);
+    }
+    if let Some(rpm) = rpm {
+        if rpm > 0 {
+            store::set("fan_rpm", &rpm.to_string());
+        }
+    }
+    if let Some(duty) = duty {
+        if duty > 0 {
+            store::set("fan_duty", &duty.to_string());
+        }
+    }
+    state
+        .ec
+        .set_fan_mode(&mode, curve, custom_kind, rpm, duty)
 }
 
 #[tauri::command(async)]
@@ -414,7 +432,7 @@ fn main() {
             }
             if store::get("fan_boot") == "true" {
                 let curve = serde_json::from_str::<Vec<u8>>(&store::get("fan_curve")).ok();
-                let _ = ec.set_fan_mode("custom", curve);
+                let _ = ec.set_fan_mode("custom", curve, None, None, None);
             }
             ec.reapply_after_resume();
 
@@ -461,7 +479,7 @@ fn main() {
                         }
                     }
                     "fan_auto" => {
-                        let _ = ec_tray.set_fan_mode("auto", None);
+                        let _ = ec_tray.set_fan_mode("auto", None, None, None, None);
                     }
                     "charge_80" => {
                         let _ = ec_tray.with_client(|c| c.set_charge_limits(60, 80));

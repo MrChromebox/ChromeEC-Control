@@ -11,6 +11,7 @@ pub const EC_CMD_GET_CMD_VERSIONS: u16 = 0x0008;
 pub const EC_CMD_GET_PROTOCOL_INFO: u16 = 0x000B;
 pub const EC_CMD_GET_FEATURES: u16 = 0x000D;
 pub const EC_CMD_PWM_GET_FAN_TARGET_RPM: u16 = 0x0020;
+pub const EC_CMD_PWM_SET_FAN_TARGET_RPM: u16 = 0x0021;
 pub const EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT: u16 = 0x0022;
 pub const EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT: u16 = 0x0023;
 pub const EC_CMD_PWM_SET_FAN_DUTY: u16 = 0x0024;
@@ -130,6 +131,7 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_GET_PROTOCOL_INFO,
     EC_CMD_GET_FEATURES,
     EC_CMD_PWM_GET_FAN_TARGET_RPM,
+    EC_CMD_PWM_SET_FAN_TARGET_RPM,
     EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT,
     EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT,
     EC_CMD_PWM_SET_FAN_DUTY,
@@ -260,6 +262,19 @@ pub struct EcParamsFanDutyV1 {
 #[derive(Clone, Copy, Default)]
 pub struct EcParamsFanDutyV0 {
     pub percent: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsFanRpmV1 {
+    pub rpm: u32,
+    pub fan_idx: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsFanRpmV0 {
+    pub rpm: u32,
 }
 
 #[repr(C, packed)]

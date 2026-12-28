@@ -18,6 +18,9 @@ pub struct EcService {
     client: Mutex<Option<EcClient>>,
     caps: Mutex<Capabilities>,
     fan_mode: Mutex<FanMode>,
+    custom_kind: Mutex<String>,
+    custom_rpm: Mutex<u32>,
+    custom_duty: Mutex<u8>,
     curve: Mutex<Vec<u8>>,
     last_heartbeat: Mutex<Instant>,
     last_duty: Mutex<u8>,
@@ -31,6 +34,9 @@ impl EcService {
             client: Mutex::new(None),
             caps: Mutex::new(Capabilities::default()),
             fan_mode: Mutex::new(fan_mode_from_store()),
+            custom_kind: Mutex::new(custom_kind_from_store()),
+            custom_rpm: Mutex::new(store::get("fan_rpm").parse().unwrap_or(3000)),
+            custom_duty: Mutex::new(store::get("fan_duty").parse().unwrap_or(40)),
             curve: Mutex::new(vec![0, 10, 25, 40, 60, 80, 95, 100, 100, 100, 100, 100]),
             last_heartbeat: Mutex::new(Instant::now()),
             last_duty: Mutex::new(0),
@@ -72,6 +78,9 @@ impl EcService {
                 *self.last_heartbeat.lock().unwrap() = Instant::now();
                 let mode = *self.fan_mode.lock().unwrap();
                 if mode != FanMode::Custom {
+                    continue;
+                }
+                if self.custom_kind.lock().unwrap().as_str() != "curve" {
                     continue;
                 }
                 if let Some(client) = self.client.lock().unwrap().as_ref() {
@@ -125,9 +134,25 @@ impl EcService {
         snapshot
     }
 
-    pub fn set_fan_mode(&self, mode: &str, curve: Option<Vec<u8>>) -> Result<(), String> {
+    pub fn set_fan_mode(
+        &self,
+        mode: &str,
+        curve: Option<Vec<u8>>,
+        custom_kind: Option<String>,
+        rpm: Option<u32>,
+        duty: Option<u8>,
+    ) -> Result<(), String> {
         if let Some(curve) = curve {
             *self.curve.lock().unwrap() = curve;
+        }
+        if let Some(kind) = custom_kind {
+            *self.custom_kind.lock().unwrap() = kind;
+        }
+        if let Some(rpm) = rpm {
+            *self.custom_rpm.lock().unwrap() = rpm;
+        }
+        if let Some(duty) = duty {
+            *self.custom_duty.lock().unwrap() = duty.min(100);
         }
         if mode == "default" {
             let was_custom = *self.fan_mode.lock().unwrap() == FanMode::Custom;
@@ -153,7 +178,12 @@ impl EcService {
             "custom" => {
                 *self.fan_mode.lock().unwrap() = FanMode::Custom;
                 *self.last_heartbeat.lock().unwrap() = Instant::now();
-                Ok(())
+                *self.last_duty.lock().unwrap() = 0;
+                match self.custom_kind.lock().unwrap().as_str() {
+                    "rpm" => client.set_fan_rpm(*self.custom_rpm.lock().unwrap()),
+                    "duty" => client.set_fan_duty(*self.custom_duty.lock().unwrap()),
+                    _ => Ok(()),
+                }
             }
             _ => Err("Unknown fan mode".into()),
         }
@@ -182,7 +212,14 @@ impl EcService {
         *self.fan_mode.lock().unwrap() = fan_mode_from_store();
         let mode = store::get("fan_mode");
         if mode == "custom" {
-            let _ = self.set_fan_mode("custom", None);
+            *self.custom_kind.lock().unwrap() = custom_kind_from_store();
+            if let Ok(rpm) = store::get("fan_rpm").parse::<u32>() {
+                *self.custom_rpm.lock().unwrap() = rpm;
+            }
+            if let Ok(duty) = store::get("fan_duty").parse::<u8>() {
+                *self.custom_duty.lock().unwrap() = duty.min(100);
+            }
+            let _ = self.set_fan_mode("custom", None, None, None, None);
         }
         let override_limits = store::get("charge_override");
         if override_limits == "false" {
@@ -204,5 +241,13 @@ fn fan_mode_from_store() -> FanMode {
         "custom" => FanMode::Custom,
         "max" => FanMode::Max,
         _ => FanMode::Default,
+    }
+}
+
+fn custom_kind_from_store() -> String {
+    match store::get("fan_custom_kind").as_str() {
+        "rpm" => "rpm".into(),
+        "duty" => "duty".into(),
+        _ => "curve".into(),
     }
 }

@@ -30,6 +30,8 @@ describe("OverviewComponent", () => {
       charge_control: true,
       charge_control_version: 2,
       activity_light: false,
+      fan_rpm_control: true,
+      fan_duty_control: true,
     });
     const status$ = new BehaviorSubject({
       temps: [{ name: "cpu", celsius: 40, status: "ok" }],

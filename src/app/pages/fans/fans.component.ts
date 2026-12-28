@@ -2,7 +2,7 @@ import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from "@angula
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
 import { StatusBarService } from "../../services/status-bar.service";
-import { FanProfile, StatusSnapshot } from "../../models";
+import { Capabilities, FanProfile, StatusSnapshot } from "../../models";
 
 const RPM_HISTORY = 120;
 const GRAPH_WIDTH = 600;
@@ -37,8 +37,12 @@ const DEFAULT_PROFILES: FanProfile[] = [
   styleUrl: "./fans.component.scss",
 })
 export class FansComponent implements OnInit, OnDestroy {
+  caps: Capabilities | null = null;
   status: StatusSnapshot | null = null;
   mode = "default";
+  customKind = "curve";
+  targetRpm = 3000;
+  dutyPercent = 40;
   profiles: FanProfile[] = [];
   selected = 0;
   rpmHistory: { index: number; samples: number[] }[] = [];
@@ -48,6 +52,11 @@ export class FansComponent implements OnInit, OnDestroy {
   private readonly ec = inject(EcService);
   private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private capSub = this.ec.caps$.subscribe((caps) => {
+    this.caps = caps;
+    this.ensureCustomKind();
+    this.cdr.detectChanges();
+  });
   private sub = this.ec.status$.subscribe((status) => {
     this.status = status;
     this.recordRpm(status);
@@ -65,6 +74,7 @@ export class FansComponent implements OnInit, OnDestroy {
     }
     const current = this.profiles.findIndex((profile) => profile.selected);
     this.selected = current >= 0 ? current : 0;
+    this.caps = this.ec.caps$.value;
     try {
       const stored = await this.ec.storageGet("fan_mode");
       if (stored === "auto" || stored === "custom" || stored === "default") {
@@ -73,15 +83,52 @@ export class FansComponent implements OnInit, OnDestroy {
     } catch {
       this.mode = "default";
     }
+    try {
+      const kind = await this.ec.storageGet("fan_custom_kind");
+      if (kind === "rpm" || kind === "duty" || kind === "curve") {
+        this.customKind = kind;
+      } else if (!this.caps?.fan_duty_control && this.caps?.fan_rpm_control) {
+        this.customKind = "rpm";
+      }
+      const rpm = Number(await this.ec.storageGet("fan_rpm"));
+      if (rpm > 0) {
+        this.targetRpm = rpm;
+      }
+      const duty = Number(await this.ec.storageGet("fan_duty"));
+      if (duty > 0) {
+        this.dutyPercent = duty;
+      }
+    } catch {
+      this.customKind = this.caps?.fan_duty_control ? "curve" : "rpm";
+    }
+    this.ensureCustomKind();
     this.cdr.detectChanges();
   }
 
   ngOnDestroy() {
+    this.capSub.unsubscribe();
     this.sub.unsubscribe();
   }
 
   curve(): number[] {
     return this.profiles[this.selected]?.array ?? [];
+  }
+
+  private ensureCustomKind() {
+    if (this.customKind === "rpm" && this.caps?.fan_rpm_control) {
+      return;
+    }
+    if (
+      (this.customKind === "duty" || this.customKind === "curve") &&
+      this.caps?.fan_duty_control
+    ) {
+      return;
+    }
+    if (this.caps?.fan_duty_control) {
+      this.customKind = "curve";
+    } else if (this.caps?.fan_rpm_control) {
+      this.customKind = "rpm";
+    }
   }
 
   graphLine(samples: number[]): string {
@@ -122,8 +169,44 @@ export class FansComponent implements OnInit, OnDestroy {
   async apply(mode: string) {
     this.statusBar.clear();
     try {
-      await this.ec.setFanMode(mode, mode === "custom" ? this.curve() : undefined);
+      if (mode === "custom") {
+        await this.applyCustom();
+        return;
+      }
+      await this.ec.setFanMode(mode);
       this.mode = mode;
+      this.cdr.detectChanges();
+    } catch (err) {
+      this.statusBar.error(String(err));
+    }
+  }
+
+  async selectCustom(kind: string) {
+    this.customKind = kind;
+    await this.applyCustom();
+  }
+
+  async applyCustom() {
+    this.statusBar.clear();
+    if (this.customKind === "rpm" && this.targetRpm === 0) {
+      if (!confirm("Set the fan target to 0 RPM?")) {
+        return;
+      }
+    }
+    if (this.customKind === "duty" && this.dutyPercent === 0) {
+      if (!confirm("Set the fan duty cycle to 0%?")) {
+        return;
+      }
+    }
+    try {
+      await this.ec.setFanMode("custom", {
+        curve: this.customKind === "curve" ? this.curve() : undefined,
+        customKind: this.customKind,
+        rpm: this.customKind === "rpm" ? this.targetRpm : undefined,
+        duty: this.customKind === "duty" ? this.dutyPercent : undefined,
+      });
+      this.mode = "custom";
+      this.cdr.detectChanges();
     } catch (err) {
       this.statusBar.error(String(err));
     }
@@ -142,8 +225,8 @@ export class FansComponent implements OnInit, OnDestroy {
       }
       stored.forEach((profile) => (profile.selected = profile.id === current.id));
       await this.ec.saveProfiles(stored);
-      if (this.mode === "custom") {
-        await this.apply("custom");
+      if (this.mode === "custom" && this.customKind === "curve") {
+        await this.applyCustom();
       }
     } catch (err) {
       this.statusBar.error(String(err));
@@ -168,8 +251,8 @@ export class FansComponent implements OnInit, OnDestroy {
       stored.forEach((profile) => (profile.selected = profile.id === current.id));
       await this.ec.saveProfiles(stored);
       this.profiles.forEach((profile) => (profile.selected = profile.id === current.id));
-      if (this.mode === "custom") {
-        await this.apply("custom");
+      if (this.mode === "custom" && this.customKind === "curve") {
+        await this.applyCustom();
       }
       this.statusBar.info("Profile saved.");
     } catch (err) {
