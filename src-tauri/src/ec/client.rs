@@ -214,10 +214,30 @@ impl EcClient {
 
     fn cmd_versions(&self, command: u16) -> u32 {
         let params = EcParamsGetCmdVersionsV1 { cmd: command };
+        if let Some(mask) = self
+            .cmd(
+                1,
+                EC_CMD_GET_CMD_VERSIONS,
+                as_bytes(&params),
+                std::mem::size_of::<EcResponseGetCmdVersions>(),
+            )
+            .ok()
+            .and_then(|bytes| from_bytes::<EcResponseGetCmdVersions>(&bytes).ok())
+            .map(|resp| resp.version_mask)
+        {
+            if mask != 0 {
+                return mask;
+            }
+        }
+        // Haswell-era firmware such as Wolf only implements GET_CMD_VERSIONS v0
+        // with an 8-bit command number.
+        if command > 0xff {
+            return 0;
+        }
         self.cmd(
-            1,
+            0,
             EC_CMD_GET_CMD_VERSIONS,
-            as_bytes(&params),
+            &[command as u8],
             std::mem::size_of::<EcResponseGetCmdVersions>(),
         )
         .ok()
