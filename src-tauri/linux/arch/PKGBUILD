@@ -16,8 +16,8 @@ package() {
     "${pkgdir}/usr/bin/chrultrabook-tools"
   install -Dm644 "${startdir}/../chrultrabook-tools.desktop" \
     "${pkgdir}/usr/share/applications/chrultrabook-tools.desktop"
-  install -Dm644 "${startdir}/../99-chrultrabook-cros-ec.rules" \
-    "${pkgdir}/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules"
+  install -Dm644 "${startdir}/../70-chrultrabook-cros-ec.rules" \
+    "${pkgdir}/usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules"
   install -Dm644 "${startdir}/../../../LICENSE" \
     "${pkgdir}/usr/share/licenses/chrultrabook-tools/LICENSE"
 }

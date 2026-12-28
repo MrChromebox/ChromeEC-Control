@@ -1,4 +1,6 @@
 # Allow the logged-in user and the cros_ec group to talk to the Chrome EC.
+# This file must sort before 71-seat.rules and 73-seat-late.rules so the
+# uaccess tag is present when systemd applies the seat ACL.
 KERNEL=="cros_ec", MODE="0660", GROUP="cros_ec", TAG+="uaccess"
 SUBSYSTEM=="hwmon", ATTRS{name}=="cros_ec", MODE="0660", GROUP="cros_ec", TAG+="uaccess"
 SUBSYSTEM=="leds", KERNEL=="chromeos::kbd_backlight", MODE="0660", GROUP="cros_ec", TAG+="uaccess"

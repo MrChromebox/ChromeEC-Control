@@ -23,7 +23,7 @@
         "desktopTemplate": "./linux/chrultrabook-tools.desktop",
         "postInstallScript": "./linux/postinst.sh",
         "files": {
-          "/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules": "./linux/99-chrultrabook-cros-ec.rules",
+          "/usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules": "./linux/70-chrultrabook-cros-ec.rules",
           "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
           "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"
         }
@@ -33,7 +33,7 @@
         "desktopTemplate": "./linux/chrultrabook-tools.desktop",
         "postInstallScript": "./linux/postinst.sh",
         "files": {
-          "/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules": "./linux/99-chrultrabook-cros-ec.rules",
+          "/usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules": "./linux/70-chrultrabook-cros-ec.rules",
           "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
           "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"
         }

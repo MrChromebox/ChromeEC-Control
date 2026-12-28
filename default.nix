@@ -77,8 +77,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
   postInstall = ''
     install -Dm644 src-tauri/linux/chrultrabook-tools.desktop \
       $out/share/applications/chrultrabook-tools.desktop
-    install -Dm644 src-tauri/linux/99-chrultrabook-cros-ec.rules \
-      $out/lib/udev/rules.d/99-chrultrabook-cros-ec.rules
+    install -Dm644 src-tauri/linux/70-chrultrabook-cros-ec.rules \
+      $out/lib/udev/rules.d/70-chrultrabook-cros-ec.rules
   '';
 
   meta = with lib; {
