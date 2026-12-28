@@ -318,29 +318,25 @@ impl EcClient {
                         );
                     }
                 }
-                // Newer ECs report capabilities through GET_FEATURES. Older
-                // firmware may lack that command, so fall back to direct tests
-                // the same way coreboot chromeec/ec.c does.
+                // GET_FEATURES is the first check. A clear bit, or firmware
+                // that has no feature bitmap, still counts as supported when
+                // the host command itself is present.
                 let features = self.get_features();
-                caps.fans = self.feature_or(features, EC_FEATURE_PWM_FAN, || self.fan_read_test());
-                caps.keyboard = self.feature_or(features, EC_FEATURE_KEYB, || false);
-                caps.keyboard_backlight = self.feature_or(features, EC_FEATURE_PWM_KEYB, || {
-                    self.cmd(
-                        0,
-                        EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT,
-                        &[],
-                        std::mem::size_of::<EcResponseKeyboardBacklight>(),
-                    )
-                    .is_ok()
-                });
+                caps.fans = self.feature_or(features, EC_FEATURE_PWM_FAN, || self.fan_supported());
+                caps.keyboard = self.feature_or(features, EC_FEATURE_KEYB, || self.keyboard_supported());
+                caps.keyboard_backlight =
+                    self.feature_or(features, EC_FEATURE_PWM_KEYB, || self.backlight_supported());
                 caps.lightbar = self.feature_or(features, EC_FEATURE_LIGHTBAR, || {
-                    self.cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_VERSION], 8)
-                        .is_ok()
+                    self.command_supported(EC_CMD_LIGHTBAR_CMD)
+                        || self.cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_VERSION], 8).is_ok()
                         || self
                             .cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_GET_BRIGHTNESS], 1)
                             .is_ok()
                 });
                 caps.led = self.feature_or(features, EC_FEATURE_LED, || {
+                    if self.command_supported(EC_CMD_LED_CONTROL) {
+                        return true;
+                    }
                     let params = EcParamsLedControl {
                         led_id: 1,
                         flags: EC_LED_FLAG_QUERY,
@@ -353,20 +349,17 @@ impl EcClient {
                             .is_ok()
                 });
                 caps.thermal = self.feature_or(features, EC_FEATURE_THERMAL, || {
-                    !self.temps_native().is_empty()
+                    self.command_supported(EC_CMD_TEMP_SENSOR_GET_INFO)
+                        || !self.temps_native().is_empty()
                 });
                 caps.charger = self.feature_or(features, EC_FEATURE_CHARGER, || {
-                    self.cmd(
-                        0,
-                        EC_CMD_POWER_INFO,
-                        &[],
-                        std::mem::size_of::<EcResponsePowerInfoV1>(),
-                    )
-                    .is_ok()
+                    self.command_supported(EC_CMD_POWER_INFO)
+                        || self.command_supported(EC_CMD_CHARGE_STATE)
                         || self.charge_state_ok()
                 });
-                caps.battery =
-                    self.feature_or(features, EC_FEATURE_BATTERY, || self.charge_state_ok());
+                caps.battery = self.feature_or(features, EC_FEATURE_BATTERY, || {
+                    self.command_supported(EC_CMD_CHARGE_STATE) || self.charge_state_ok()
+                });
                 // Chromebook USB-C ports imply PD. Presence comes from
                 // EC_CMD_USB_PD_PORTS so the USB-C page can appear when
                 // the EC reports at least one port.
@@ -430,8 +423,7 @@ impl EcClient {
             _ => unreachable!("native transport is handled above"),
         }
         caps.fan_count = self.fans().len() as u8;
-        if !caps.fans && caps.fan_count > 0 && (!self.is_native() || self.get_features().is_none())
-        {
+        if !caps.fans && caps.fan_count > 0 {
             caps.fans = true;
         }
         caps
@@ -455,20 +447,65 @@ impl EcClient {
         bit: u8,
         fallback: impl FnOnce() -> bool,
     ) -> bool {
-        match features {
-            Some(flags) => feature_set(flags, bit),
-            None => fallback(),
+        if features.is_some_and(|flags| feature_set(flags, bit)) {
+            return true;
         }
+        fallback()
+    }
+
+    /// GET_CMD_VERSIONS reports a command the EC actually registered.
+    /// Version 0 only names commands below 0x100, so try it when v1 is absent.
+    fn command_supported(&self, command: u16) -> bool {
+        if self.cmd_versions(command) != 0 {
+            return true;
+        }
+        if command > 0xff {
+            return false;
+        }
+        self.cmd(
+            0,
+            EC_CMD_GET_CMD_VERSIONS,
+            &[command as u8],
+            std::mem::size_of::<EcResponseGetCmdVersions>(),
+        )
+        .ok()
+        .and_then(|bytes| from_bytes::<EcResponseGetCmdVersions>(&bytes).ok())
+        .is_some_and(|resp| resp.version_mask != 0)
     }
 
     fn has_fan(&self) -> bool {
         if !self.is_native() {
             return true;
         }
-        match self.get_features() {
-            Some(flags) => feature_set(flags, EC_FEATURE_PWM_FAN),
-            None => self.fan_read_test(),
-        }
+        self.feature_or(self.get_features(), EC_FEATURE_PWM_FAN, || {
+            self.fan_supported()
+        })
+    }
+
+    fn fan_supported(&self) -> bool {
+        self.command_supported(EC_CMD_PWM_GET_FAN_TARGET_RPM)
+            || self.command_supported(EC_CMD_PWM_GET_FAN_DUTY)
+            || self.command_supported(EC_CMD_PWM_SET_FAN_DUTY)
+            || self.fan_read_test()
+    }
+
+    fn backlight_supported(&self) -> bool {
+        self.command_supported(EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT)
+            || self.command_supported(EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT)
+            || self
+                .cmd(
+                    0,
+                    EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT,
+                    &[],
+                    std::mem::size_of::<EcResponseKeyboardBacklight>(),
+                )
+                .is_ok()
+    }
+
+    fn keyboard_supported(&self) -> bool {
+        self.command_supported(EC_CMD_MKBP_INFO)
+            || self.command_supported(EC_CMD_GET_KEYBD_CONFIG)
+            || self.command_supported(EC_CMD_KEYBD_TOP_ROW)
     }
 
     fn fan_read_test(&self) -> bool {
@@ -568,8 +605,9 @@ impl EcClient {
     }
 
     pub fn fans(&self) -> Vec<FanReading> {
-        // Fanless ECs leave the fan memmap as zeros. That is also the
-        // stopped-fan reading, so require the PWM fan feature first.
+        // Fanless ECs leave the fan memmap as zeros. That is a stalled
+        // reading, so require the PWM fan feature, or a successful fan
+        // command when the feature bitmap is missing.
         if !self.has_fan() {
             return Vec::new();
         }
