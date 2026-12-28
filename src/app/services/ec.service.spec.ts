@@ -21,6 +21,7 @@ describe("EcService", () => {
             chip: "npcx",
             fans: true,
             fan_count: 1,
+            keyboard: true,
             keyboard_backlight: true,
             rgb: false,
             rgb_type: "",

@@ -77,6 +77,8 @@ pub struct Capabilities {
     pub chip: String,
     pub fans: bool,
     pub fan_count: u8,
+    /// EC has a keyboard controller. Separate from backlight and RGB.
+    pub keyboard: bool,
     pub keyboard_backlight: bool,
     pub rgb: bool,
     pub rgb_type: String,
@@ -321,6 +323,7 @@ impl EcClient {
                 // the same way coreboot chromeec/ec.c does.
                 let features = self.get_features();
                 caps.fans = self.feature_or(features, EC_FEATURE_PWM_FAN, || self.fan_read_test());
+                caps.keyboard = self.feature_or(features, EC_FEATURE_KEYB, || false);
                 caps.keyboard_backlight = self.feature_or(features, EC_FEATURE_PWM_KEYB, || {
                     self.cmd(
                         0,
@@ -383,6 +386,9 @@ impl EcClient {
                     caps.charge_current_limit = true;
                     caps.charge_current_limit_version = ver as u8;
                 }
+                if caps.keyboard_backlight || caps.rgb {
+                    caps.keyboard = true;
+                }
             }
             Transport::Ectool => {
                 if let Ok(text) = execute::run_ectool(&["version"]) {
@@ -419,6 +425,7 @@ impl EcClient {
                     caps.charge_control = text.to_lowercase().contains("charge mode");
                     caps.charge_control_version = if text.contains('~') { 2 } else { 1 };
                 }
+                caps.keyboard = caps.keyboard_backlight || caps.rgb;
             }
             _ => unreachable!("native transport is handled above"),
         }

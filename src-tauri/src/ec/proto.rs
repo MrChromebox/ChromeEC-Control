@@ -70,6 +70,7 @@ pub const EC_FAN_SPEED_STALLED: u16 = 0xfffe;
 
 pub const EC_FEATURE_PWM_FAN: u8 = 2;
 pub const EC_FEATURE_PWM_KEYB: u8 = 3;
+pub const EC_FEATURE_KEYB: u8 = 7;
 pub const EC_FEATURE_LIGHTBAR: u8 = 4;
 pub const EC_FEATURE_LED: u8 = 5;
 pub const EC_FEATURE_THERMAL: u8 = 10;

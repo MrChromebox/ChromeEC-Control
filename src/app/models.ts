@@ -8,6 +8,7 @@ export interface Capabilities {
   chip: string;
   fans: boolean;
   fan_count: number;
+  keyboard: boolean;
   keyboard_backlight: boolean;
   rgb: boolean;
   rgb_type: string;

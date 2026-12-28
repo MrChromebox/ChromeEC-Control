@@ -19,6 +19,7 @@ const DEFAULT_CAPS: Capabilities = {
   chip: "",
   fans: false,
   fan_count: 0,
+  keyboard: false,
   keyboard_backlight: false,
   rgb: false,
   rgb_type: "",

@@ -8,7 +8,7 @@
     @if (caps?.battery || caps?.charger || caps?.charge_control) {
       <a routerLink="/power" routerLinkActive="active">Power</a>
     }
-    @if (caps?.keyboard_backlight || caps?.rgb) {
+    @if (caps?.keyboard || caps?.keyboard_backlight || caps?.rgb) {
       <a routerLink="/keyboard" routerLinkActive="active">Keyboard</a>
     }
     @if (caps?.usb_pd) {
