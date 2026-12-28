@@ -60,18 +60,32 @@ impl LinuxEc {
         buf[12..16].copy_from_slice(&(insize as u32).to_le_bytes());
         buf[20..20 + out.len()].copy_from_slice(out);
 
-        let rc = unsafe {
-            libc::ioctl(
-                self.file.as_raw_fd(),
-                CROS_EC_DEV_IOCXCMD as libc::Ioctl,
-                buf.as_mut_ptr(),
-            )
-        };
+        let mut rc = -1;
+        let mut last_error = String::new();
+        for attempt in 0..5 {
+            rc = unsafe {
+                libc::ioctl(
+                    self.file.as_raw_fd(),
+                    CROS_EC_DEV_IOCXCMD as libc::Ioctl,
+                    buf.as_mut_ptr(),
+                )
+            };
+            if rc >= 0 {
+                break;
+            }
+            let err = std::io::Error::last_os_error();
+            last_error = err.to_string();
+            let retry = matches!(
+                err.raw_os_error(),
+                Some(libc::EBUSY) | Some(libc::EAGAIN) | Some(libc::ETIMEDOUT)
+            );
+            if !retry || attempt == 4 {
+                return Err(format!("EC command 0x{command:04x} failed: {last_error}"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         if rc < 0 {
-            return Err(format!(
-                "EC command 0x{command:04x} failed: {}",
-                std::io::Error::last_os_error()
-            ));
+            return Err(format!("EC command 0x{command:04x} failed: {last_error}"));
         }
         let result = u32::from_le_bytes(buf[16..20].try_into().unwrap());
         if result != 0 {
