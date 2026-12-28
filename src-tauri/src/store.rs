@@ -326,7 +326,7 @@ mod tests {
         clear_current(&mut data, "Banshee");
         assert_eq!(get_from(&data, "Banshee", "fan_mode"), "");
         assert_eq!(get_from(&data, "Redrix", "fan_mode"), "auto");
-        assert_eq!(get_from(&data, "Redrix", "start_app_tray"), "true");
+        assert_eq!(get_from(&data, "Redrix", "start_app_tray"), "");
     }
 
     #[test]
