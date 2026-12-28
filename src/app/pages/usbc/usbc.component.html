@@ -3,9 +3,9 @@
   <article>
     <h2>Port {{ port.port }}</h2>
     <p>Connected: {{ port.connected ? "yes" : "no" }}</p>
-    <p>Power role: {{ port.power_role }}</p>
-    <p>Data role: {{ port.data_role }}</p>
-    <p>State: {{ port.tc_state }}</p>
+    <p>Power role: {{ port.power_role || "—" }}</p>
+    <p>Data role: {{ port.data_role || "—" }}</p>
+    <p>State: {{ port.tc_state || "—" }}</p>
     <p>Voltage: {{ port.voltage_mv }} mV</p>
     <p>Current: {{ port.current_ma }} mA</p>
     <p>Max power: {{ port.max_power_mw }} mW</p>

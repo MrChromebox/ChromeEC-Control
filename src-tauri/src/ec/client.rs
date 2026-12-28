@@ -359,7 +359,7 @@ impl EcClient {
                         return true;
                     }
                     let params = EcParamsLedControl {
-                        led_id: 1,
+                        led_id: EC_LED_ID_POWER,
                         flags: EC_LED_FLAG_QUERY,
                         brightness: [0; EC_LED_COLOR_COUNT],
                     };
@@ -1565,6 +1565,87 @@ impl EcClient {
         }
     }
 
+    fn fill_typec_status(&self, port: u8, status: &mut UsbPortStatus) -> bool {
+        let params = EcParamsTypecStatus { port };
+        let Ok(bytes) = self.cmd(
+            0,
+            EC_CMD_TYPEC_STATUS,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseTypecStatus>(),
+        ) else {
+            return false;
+        };
+        let Ok(resp) = from_bytes::<EcResponseTypecStatus>(&bytes) else {
+            return false;
+        };
+        status.connected = resp.dev_connected != 0;
+        status.power_role = power_role_name(resp.power_role);
+        status.data_role = data_role_name(resp.data_role);
+        status.tc_state = c_string(&resp.tc_state);
+        true
+    }
+
+    fn fill_usb_pd_control(&self, port: u8, status: &mut UsbPortStatus) -> bool {
+        // Older firmware, including Fizz, has USB_PD_CONTROL and no TYPEC_STATUS.
+        // Role/mux/swap stay at NO_CHANGE so this is a status read.
+        let params = EcParamsUsbPdControl {
+            port,
+            role: 0,
+            mux: 0,
+            swap: 0,
+        };
+        let Some(version) = self.highest_version(EC_CMD_USB_PD_CONTROL, 2) else {
+            return false;
+        };
+        if version >= 1 {
+            let insize = if version >= 2 {
+                41
+            } else {
+                std::mem::size_of::<EcResponseUsbPdControlV1>()
+            };
+            let Ok(bytes) = self.cmd(
+                version,
+                EC_CMD_USB_PD_CONTROL,
+                as_bytes(&params),
+                insize,
+            ) else {
+                return false;
+            };
+            let Ok(resp) = from_bytes::<EcResponseUsbPdControlV1>(&bytes) else {
+                return false;
+            };
+            let enabled = resp.enabled;
+            let role = resp.role;
+            status.connected = enabled & PD_CTRL_RESP_ENABLED_CONNECTED != 0;
+            status.power_role = if role & PD_CTRL_RESP_ROLE_POWER != 0 {
+                "source".into()
+            } else {
+                "sink".into()
+            };
+            status.data_role = if role & PD_CTRL_RESP_ROLE_DATA != 0 {
+                "DFP".into()
+            } else {
+                "UFP".into()
+            };
+            status.tc_state = c_string(&resp.state);
+            return true;
+        }
+        let Ok(bytes) = self.cmd(
+            0,
+            EC_CMD_USB_PD_CONTROL,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseUsbPdControl>(),
+        ) else {
+            return false;
+        };
+        let Ok(resp) = from_bytes::<EcResponseUsbPdControl>(&bytes) else {
+            return false;
+        };
+        status.power_role = power_role_name(resp.role);
+        status.tc_state = format!("state {}", resp.state);
+        true
+    }
+
     fn usb_native(&self) -> Vec<UsbPortStatus> {
         let count = self
             .cmd(0, EC_CMD_USB_PD_PORTS, &[], 1)
@@ -1577,19 +1658,8 @@ impl EcClient {
                     port,
                     ..Default::default()
                 };
-                let params = EcParamsTypecStatus { port };
-                if let Ok(bytes) = self.cmd(
-                    0,
-                    EC_CMD_TYPEC_STATUS,
-                    as_bytes(&params),
-                    std::mem::size_of::<EcResponseTypecStatus>(),
-                ) {
-                    if let Ok(resp) = from_bytes::<EcResponseTypecStatus>(&bytes) {
-                        status.connected = resp.dev_connected != 0;
-                        status.power_role = power_role_name(resp.power_role);
-                        status.data_role = data_role_name(resp.data_role);
-                        status.tc_state = c_string(&resp.tc_state);
-                    }
+                if !self.fill_typec_status(port, &mut status) {
+                    self.fill_usb_pd_control(port, &mut status);
                 }
                 let pd = EcParamsUsbPdPowerInfo { port };
                 if let Ok(bytes) = self.cmd(
@@ -1602,6 +1672,14 @@ impl EcClient {
                         status.voltage_mv = info.meas.voltage_now;
                         status.current_ma = info.meas.current_lim;
                         status.max_power_mw = pd_max_power_mw(&info);
+                        if status.power_role.is_empty() {
+                            status.power_role = pd_power_role_name(info.role);
+                        }
+                        if !status.connected
+                            && info.role != USB_PD_PORT_POWER_DISCONNECTED
+                        {
+                            status.connected = true;
+                        }
                     }
                 }
                 status
@@ -2000,6 +2078,15 @@ fn power_role_name(role: u8) -> String {
     match role {
         0 => "sink".into(),
         1 => "source".into(),
+        _ => format!("role {role}"),
+    }
+}
+
+fn pd_power_role_name(role: u8) -> String {
+    match role {
+        USB_PD_PORT_POWER_DISCONNECTED => "disconnected".into(),
+        USB_PD_PORT_POWER_SOURCE => "source".into(),
+        USB_PD_PORT_POWER_SINK | USB_PD_PORT_POWER_SINK_NOT_CHARGING => "sink".into(),
         _ => format!("role {role}"),
     }
 }

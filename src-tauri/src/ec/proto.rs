@@ -30,6 +30,7 @@ pub const EC_CMD_POWER_INFO: u16 = 0x009D;
 pub const EC_CMD_CHARGE_STATE: u16 = 0x00A0;
 pub const EC_CMD_CHARGE_CURRENT_LIMIT: u16 = 0x00A1;
 pub const EC_CMD_GET_PANIC_INFO: u16 = 0x00D3;
+pub const EC_CMD_USB_PD_CONTROL: u16 = 0x0101;
 pub const EC_CMD_USB_PD_PORTS: u16 = 0x0102;
 pub const EC_CMD_USB_PD_POWER_INFO: u16 = 0x0103;
 pub const EC_CMD_CHARGE_PORT_COUNT: u16 = 0x0105;
@@ -71,8 +72,13 @@ pub const EC_BATT_FLAG_BATT_PRESENT: u8 = 0x02;
 pub const EC_BATT_FLAG_DISCHARGING: u8 = 0x04;
 pub const EC_BATT_FLAG_CHARGING: u8 = 0x08;
 pub const EC_BATT_FLAG_LEVEL_CRITICAL: u8 = 0x10;
+pub const USB_PD_PORT_POWER_DISCONNECTED: u8 = 0;
+pub const USB_PD_PORT_POWER_SOURCE: u8 = 1;
 pub const USB_PD_PORT_POWER_SINK: u8 = 2;
 pub const USB_PD_PORT_POWER_SINK_NOT_CHARGING: u8 = 3;
+pub const PD_CTRL_RESP_ENABLED_CONNECTED: u8 = 1 << 1;
+pub const PD_CTRL_RESP_ROLE_POWER: u8 = 1 << 0;
+pub const PD_CTRL_RESP_ROLE_DATA: u8 = 1 << 1;
 pub const USB_CHG_TYPE_DEDICATED: u8 = 10;
 pub const PD_POWER_CHARGING_PORT: u8 = 0xff;
 /// Protocol 3 payload max: 256-byte packet minus the 8-byte header.
@@ -162,6 +168,7 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_CHARGE_STATE,
     EC_CMD_CHARGE_CURRENT_LIMIT,
     EC_CMD_GET_PANIC_INFO,
+    EC_CMD_USB_PD_CONTROL,
     EC_CMD_USB_PD_PORTS,
     EC_CMD_USB_PD_POWER_INFO,
     EC_CMD_CHARGE_PORT_COUNT,
@@ -580,6 +587,44 @@ pub struct EcResponseUsbPdPowerInfo {
 
 #[repr(C, packed)]
 #[derive(Clone, Copy, Default)]
+pub struct EcParamsUsbPdControl {
+    pub port: u8,
+    pub role: u8,
+    pub mux: u8,
+    pub swap: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseUsbPdControl {
+    pub enabled: u8,
+    pub role: u8,
+    pub polarity: u8,
+    pub state: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct EcResponseUsbPdControlV1 {
+    pub enabled: u8,
+    pub role: u8,
+    pub polarity: u8,
+    pub state: [u8; 32],
+}
+
+impl Default for EcResponseUsbPdControlV1 {
+    fn default() -> Self {
+        Self {
+            enabled: 0,
+            role: 0,
+            polarity: 0,
+            state: [0; 32],
+        }
+    }
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
 pub struct EcParamsTypecStatus {
     pub port: u8,
 }
@@ -692,6 +737,7 @@ mod tests {
         assert!(command_allowed(EC_CMD_HELLO));
         assert!(command_allowed(EC_CMD_CHARGE_CONTROL));
         assert!(command_allowed(EC_CMD_CHARGE_PORT_COUNT));
+        assert!(command_allowed(EC_CMD_USB_PD_CONTROL));
     }
 
     #[test]
