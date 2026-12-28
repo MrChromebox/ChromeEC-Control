@@ -54,4 +54,12 @@ export class OverviewComponent implements OnInit, OnDestroy {
   tempText(value: number | null | undefined): string {
     return value === null || value === undefined ? "— °C" : `${value} °C`;
   }
+
+  displaySocText(): string {
+    const tenths = this.status?.battery?.display_soc;
+    if (tenths === null || tenths === undefined) {
+      return "—";
+    }
+    return `${(tenths / 10).toFixed(1)}%`;
+  }
 }

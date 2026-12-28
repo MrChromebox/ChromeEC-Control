@@ -45,6 +45,18 @@ pub struct BatteryStatus {
     pub current_ma: Option<i32>,
     pub charger_current_ma: Option<i32>,
     pub adapter_watts: Option<u8>,
+    pub remaining_mah: Option<i32>,
+    pub full_charge_mah: Option<i32>,
+    pub design_capacity_mah: Option<i32>,
+    pub design_voltage_mv: Option<i32>,
+    pub cycle_count: Option<u32>,
+    pub manufacturer: String,
+    pub model: String,
+    pub serial: String,
+    pub chemistry: String,
+    pub state: String,
+    /// Chrome display SoC in tenths of a percent. 1000 is 100.0%.
+    pub display_soc: Option<i16>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -1105,6 +1117,13 @@ impl EcClient {
                 status.present = true;
             }
         }
+        if status.present && status.state.is_empty() {
+            status.state = if status.ac { "idle".into() } else { "discharging".into() };
+        }
+        self.fill_battery_identity(&mut status);
+        if let Some(display) = self.display_soc() {
+            status.display_soc = Some(display);
+        }
         status
     }
 
@@ -1165,6 +1184,7 @@ impl EcClient {
             .unwrap_or(0);
         status.present = flag & EC_BATT_FLAG_BATT_PRESENT != 0;
         status.ac = flag & EC_BATT_FLAG_AC_PRESENT != 0;
+        status.state = battery_state(flag, status.present);
         let voltage = block
             .as_ref()
             .and_then(|bytes| le_i32(bytes, 0))
@@ -1197,13 +1217,131 @@ impl EcClient {
             .memmap_i32(EC_MEMMAP_BATT_LFCC)
             .filter(|v| *v > 0)
             .or_else(|| self.memmap_i32(EC_MEMMAP_BATT_DCAP).filter(|v| *v > 0));
+        if let Some(cap) = cap {
+            if cap >= 0 && cap != EC_MEMMAP_BATT_UNKNOWN {
+                status.remaining_mah = Some(cap);
+            }
+        }
+        if let Some(full) = self.memmap_i32(EC_MEMMAP_BATT_LFCC).filter(|v| *v > 0) {
+            status.full_charge_mah = Some(full);
+        }
         if let (Some(cap), Some(full)) = (cap, full) {
             if cap >= 0 && cap != EC_MEMMAP_BATT_UNKNOWN {
                 status.soc = ((cap as i64) * 100 / (full as i64)).clamp(0, 100) as i32;
                 status.present = true;
             }
         }
+        self.fill_battery_static_memmap(&mut status);
         status
+    }
+
+    fn fill_battery_static_memmap(&self, status: &mut BatteryStatus) {
+        if let Some(design) = self
+            .memmap_i32(EC_MEMMAP_BATT_DCAP)
+            .filter(|v| *v > 0 && *v != EC_MEMMAP_BATT_UNKNOWN)
+        {
+            status.design_capacity_mah = Some(design);
+        }
+        if let Some(voltage) = self
+            .memmap_i32(EC_MEMMAP_BATT_DVLT)
+            .filter(|v| *v > 0 && *v != EC_MEMMAP_BATT_UNKNOWN)
+        {
+            status.design_voltage_mv = Some(voltage);
+        }
+        if let Some(cycles) = self
+            .memmap_i32(EC_MEMMAP_BATT_CCNT)
+            .filter(|v| *v >= 0 && *v != EC_MEMMAP_BATT_UNKNOWN)
+        {
+            status.cycle_count = Some(cycles as u32);
+        }
+        status.manufacturer = self.memmap_text(EC_MEMMAP_BATT_MFGR);
+        status.model = self.memmap_text(EC_MEMMAP_BATT_MODEL);
+        status.serial = self.memmap_text(EC_MEMMAP_BATT_SERIAL);
+        status.chemistry = self.memmap_text(EC_MEMMAP_BATT_TYPE);
+    }
+
+    fn fill_battery_identity(&self, status: &mut BatteryStatus) {
+        if let Some(info) = self.battery_static() {
+            if info.design_capacity_mah.is_some() {
+                status.design_capacity_mah = info.design_capacity_mah;
+            }
+            if info.design_voltage_mv.is_some() {
+                status.design_voltage_mv = info.design_voltage_mv;
+            }
+            if info.cycle_count.is_some() {
+                status.cycle_count = info.cycle_count;
+            }
+            if !info.manufacturer.is_empty() {
+                status.manufacturer = info.manufacturer;
+            }
+            if !info.model.is_empty() {
+                status.model = info.model;
+            }
+            if !info.serial.is_empty() {
+                status.serial = info.serial;
+            }
+            if !info.chemistry.is_empty() {
+                status.chemistry = info.chemistry;
+            }
+        }
+    }
+
+    fn battery_static(&self) -> Option<BatteryStatus> {
+        let params = EcParamsBatteryStatic { index: 0 };
+        if let Some(version) = self.highest_version(EC_CMD_BATTERY_GET_STATIC, 2) {
+            let size = match version {
+                2 => std::mem::size_of::<EcResponseBatteryStaticV2>(),
+                1 => std::mem::size_of::<EcResponseBatteryStaticV1>(),
+                _ => std::mem::size_of::<EcResponseBatteryStatic>(),
+            };
+            if let Ok(bytes) = self.cmd(
+                version,
+                EC_CMD_BATTERY_GET_STATIC,
+                as_bytes(&params),
+                size,
+            ) {
+                return parse_battery_static(version, &bytes);
+            }
+        }
+        for version in [2, 1, 0] {
+            let size = match version {
+                2 => std::mem::size_of::<EcResponseBatteryStaticV2>(),
+                1 => std::mem::size_of::<EcResponseBatteryStaticV1>(),
+                _ => std::mem::size_of::<EcResponseBatteryStatic>(),
+            };
+            if let Ok(bytes) = self.cmd(
+                version,
+                EC_CMD_BATTERY_GET_STATIC,
+                as_bytes(&params),
+                size,
+            ) {
+                if let Some(info) = parse_battery_static(version, &bytes) {
+                    return Some(info);
+                }
+            }
+        }
+        None
+    }
+
+    fn display_soc(&self) -> Option<i16> {
+        let bytes = self
+            .cmd(
+                0,
+                EC_CMD_DISPLAY_SOC,
+                &[],
+                std::mem::size_of::<EcResponseDisplaySoc>(),
+            )
+            .ok()?;
+        from_bytes::<EcResponseDisplaySoc>(&bytes)
+            .ok()
+            .map(|resp| resp.display_soc)
+    }
+
+    fn memmap_text(&self, offset: u8) -> String {
+        self.memmap(offset, EC_MEMMAP_TEXT_MAX)
+            .ok()
+            .map(|bytes| c_string(&bytes))
+            .unwrap_or_default()
     }
 
     fn adapter_watts_from_pd(&self) -> Option<u8> {
@@ -1788,12 +1926,98 @@ fn parse_ectool_battery() -> BatteryStatus {
     };
     for line in text.lines() {
         let lower = line.to_lowercase();
+        let value = line.split(':').nth(1).unwrap_or("").trim();
         if lower.contains("state of charge") {
             status.soc = line
                 .split_whitespace()
                 .find_map(|p| p.trim_end_matches('%').parse().ok())
                 .unwrap_or(0);
+        } else if lower.contains("design capacity") {
+            status.design_capacity_mah = parse_leading_i32(value);
+        } else if lower.contains("last full charge") || lower.contains("full capacity") {
+            status.full_charge_mah = parse_leading_i32(value);
+        } else if lower.contains("remaining capacity") || lower.contains("present capacity") {
+            status.remaining_mah = parse_leading_i32(value);
+        } else if lower.contains("design voltage") {
+            status.design_voltage_mv = parse_leading_i32(value);
+        } else if lower.contains("cycle count") {
+            status.cycle_count = parse_leading_i32(value).map(|v| v as u32);
+        } else if lower.contains("manufacturer") {
+            status.manufacturer = value.to_string();
+        } else if lower.contains("device name") || lower.contains("model") {
+            status.model = value.to_string();
+        } else if lower.contains("serial") {
+            status.serial = value.to_string();
+        } else if lower.contains("chemistry") || lower.contains("battery type") {
+            status.chemistry = value.to_string();
         }
     }
     status
+}
+
+fn parse_leading_i32(value: &str) -> Option<i32> {
+    value
+        .split_whitespace()
+        .next()
+        .and_then(|part| part.parse().ok())
+}
+
+fn battery_state(flag: u8, present: bool) -> String {
+    if !present {
+        return String::new();
+    }
+    if flag & EC_BATT_FLAG_LEVEL_CRITICAL != 0 {
+        "critical".into()
+    } else if flag & EC_BATT_FLAG_CHARGING != 0 {
+        "charging".into()
+    } else if flag & EC_BATT_FLAG_DISCHARGING != 0 {
+        "discharging".into()
+    } else {
+        "idle".into()
+    }
+}
+
+fn parse_battery_static(version: u32, bytes: &[u8]) -> Option<BatteryStatus> {
+    let mut status = BatteryStatus::default();
+    match version {
+        2 => {
+            let info = from_bytes::<EcResponseBatteryStaticV2>(bytes).ok()?;
+            status.design_capacity_mah = nonzero_u16(info.design_capacity);
+            status.design_voltage_mv = nonzero_u16(info.design_voltage);
+            status.cycle_count = Some(info.cycle_count);
+            status.manufacturer = c_string(&info.manufacturer);
+            status.model = c_string(&info.model);
+            status.serial = c_string(&info.serial);
+            status.chemistry = c_string(&info.chemistry);
+        }
+        1 => {
+            let info = from_bytes::<EcResponseBatteryStaticV1>(bytes).ok()?;
+            status.design_capacity_mah = nonzero_u16(info.design_capacity);
+            status.design_voltage_mv = nonzero_u16(info.design_voltage);
+            status.cycle_count = Some(info.cycle_count);
+            status.manufacturer = c_string(&info.manufacturer);
+            status.model = c_string(&info.model);
+            status.serial = c_string(&info.serial);
+            status.chemistry = c_string(&info.kind);
+        }
+        _ => {
+            let info = from_bytes::<EcResponseBatteryStatic>(bytes).ok()?;
+            status.design_capacity_mah = nonzero_u16(info.design_capacity);
+            status.design_voltage_mv = nonzero_u16(info.design_voltage);
+            status.cycle_count = Some(info.cycle_count);
+            status.manufacturer = c_string(&info.manufacturer);
+            status.model = c_string(&info.model);
+            status.serial = c_string(&info.serial);
+            status.chemistry = c_string(&info.kind);
+        }
+    }
+    Some(status)
+}
+
+fn nonzero_u16(value: u16) -> Option<i32> {
+    if value == 0 {
+        None
+    } else {
+        Some(value as i32)
+    }
 }

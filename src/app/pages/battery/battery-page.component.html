@@ -1,44 +1,32 @@
 <div class="page-body">
-@if (message) {
-  <p class="error">{{ message }}</p>
-}
-<section>
-  @if (batteryPresent) {
-    <p>State of charge: {{ status?.battery?.soc ?? "—" }}%</p>
-  }
-  <p>AC adapter: {{ status?.battery?.ac ? "connected" : "disconnected" }}</p>
-  <p>Adapter rating: {{ status?.battery?.adapter_watts ?? "—" }} W</p>
-  @if (batteryPresent) {
-    <p>Voltage: {{ status?.battery?.voltage_mv ?? "—" }} mV</p>
-    <p>Current: {{ status?.battery?.current_ma ?? "—" }} mA</p>
-    <p>Charger current: {{ status?.battery?.charger_current_ma ?? "—" }} mA</p>
-    <p>Mode: {{ charge?.mode || "—" }}</p>
-    <p>Charge limits: {{ chargeLimitText() }}</p>
-  }
-</section>
-@if (batteryPresent) {
+@if (!batteryPresent) {
+  <p>Not Present</p>
+} @else {
   <section>
-    <span class="label">Mode Override:</span>
-    <button type="button" [disabled]="!acConnected" (click)="setMode('normal')">Normal</button>
-    <button type="button" [disabled]="!acConnected" (click)="setMode('idle')">Idle</button>
-    <button type="button" [disabled]="!acConnected" (click)="setMode('discharge')">Discharge</button>
+    <h2>Status</h2>
+    <dl>
+      <div><dt>State of charge</dt><dd>{{ status?.battery?.soc ?? "—" }}%</dd></div>
+      @if (status?.battery?.display_soc !== null && status?.battery?.display_soc !== undefined) {
+        <div><dt>Display SoC</dt><dd>{{ displaySocText() }}</dd></div>
+      }
+      <div><dt>State</dt><dd>{{ status?.battery?.state || "—" }}</dd></div>
+      <div><dt>Voltage</dt><dd>{{ status?.battery?.voltage_mv ?? "—" }} mV</dd></div>
+      <div><dt>Current</dt><dd>{{ status?.battery?.current_ma ?? "—" }} mA</dd></div>
+      <div><dt>Remaining</dt><dd>{{ mahText(status?.battery?.remaining_mah) }}</dd></div>
+      <div><dt>Last full charge</dt><dd>{{ mahText(status?.battery?.full_charge_mah) }}</dd></div>
+    </dl>
   </section>
   <section>
-    <h2>Charge limits</h2>
-    <label class="check">
-      <input type="checkbox" [(ngModel)]="limitsEnabled" />
-      Enable
-    </label>
-    <label>Start <input type="number" min="0" max="100" [(ngModel)]="lower" [disabled]="!limitsEnabled" /></label>
-    <label>Stop <input type="number" min="0" max="100" [(ngModel)]="upper" [disabled]="!limitsEnabled" /></label>
-    <button type="button" (click)="applyLimits()">Apply</button>
-  </section>
-}
-@if (caps?.charge_current_limit) {
-  <section>
-    <h2>Charge current limit</h2>
-    <label>mA <input type="number" min="0" [(ngModel)]="currentMa" /></label>
-    <button type="button" (click)="applyCurrent()">Apply current</button>
+    <h2>Identity</h2>
+    <dl>
+      <div><dt>Design capacity</dt><dd>{{ mahText(status?.battery?.design_capacity_mah) }}</dd></div>
+      <div><dt>Design voltage</dt><dd>{{ mvText(status?.battery?.design_voltage_mv) }}</dd></div>
+      <div><dt>Cycle count</dt><dd>{{ status?.battery?.cycle_count ?? "—" }}</dd></div>
+      <div><dt>Manufacturer</dt><dd>{{ status?.battery?.manufacturer || "—" }}</dd></div>
+      <div><dt>Model</dt><dd>{{ status?.battery?.model || "—" }}</dd></div>
+      <div><dt>Serial</dt><dd>{{ status?.battery?.serial || "—" }}</dd></div>
+      <div><dt>Chemistry</dt><dd>{{ status?.battery?.chemistry || "—" }}</dd></div>
+    </dl>
   </section>
 }
 </div>

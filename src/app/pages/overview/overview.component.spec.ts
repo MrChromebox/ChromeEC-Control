@@ -53,6 +53,17 @@ describe("OverviewComponent", () => {
         voltage_mv: 7800,
         current_ma: 0,
         adapter_watts: 45,
+        remaining_mah: 3000,
+        full_charge_mah: 5400,
+        design_capacity_mah: 5600,
+        design_voltage_mv: 7700,
+        cycle_count: 42,
+        manufacturer: "SMP",
+        model: "LNV-45",
+        serial: "1234",
+        chemistry: "Li-ion",
+        state: "charging",
+        display_soc: 548,
       },
       charge: {
         supported: true,
@@ -97,7 +108,9 @@ describe("OverviewComponent", () => {
     expect(text).toContain("Keyboard backlight");
     expect(text).toContain("Charge control");
     expect(text).toContain("Linux /dev/cros_ec");
+    expect(text).toContain("Battery");
+    expect(text).toContain("54.8%");
     expect(text).not.toContain("Features");
-    expect(fixture.nativeElement.querySelectorAll(".block").length).toBe(5);
+    expect(fixture.nativeElement.querySelectorAll(".block").length).toBe(6);
   });
 });

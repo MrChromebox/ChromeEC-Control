@@ -105,6 +105,27 @@ pub fn battery() -> BatteryStatus {
         status.current_ma = read_trim(bat.join("current_now"))
             .and_then(|v| v.parse::<i32>().ok())
             .map(|v| v / 1000);
+        status.remaining_mah = read_trim(bat.join("charge_now"))
+            .and_then(|v| v.parse::<i32>().ok())
+            .map(|v| v / 1000);
+        status.full_charge_mah = read_trim(bat.join("charge_full"))
+            .and_then(|v| v.parse::<i32>().ok())
+            .map(|v| v / 1000);
+        status.design_capacity_mah = read_trim(bat.join("charge_full_design"))
+            .and_then(|v| v.parse::<i32>().ok())
+            .map(|v| v / 1000);
+        status.design_voltage_mv = read_trim(bat.join("voltage_min_design"))
+            .or_else(|| read_trim(bat.join("voltage_max_design")))
+            .and_then(|v| v.parse::<i32>().ok())
+            .map(|v| v / 1000);
+        status.cycle_count = read_trim(bat.join("cycle_count")).and_then(|v| v.parse().ok());
+        status.manufacturer = read_trim(bat.join("manufacturer")).unwrap_or_default();
+        status.model = read_trim(bat.join("model_name")).unwrap_or_default();
+        status.serial = read_trim(bat.join("serial_number")).unwrap_or_default();
+        status.chemistry = read_trim(bat.join("technology")).unwrap_or_default();
+        status.state = read_trim(bat.join("status"))
+            .unwrap_or_default()
+            .to_lowercase();
     }
     if ac.exists() {
         status.ac = read_trim(ac.join("online")).as_deref() == Some("1");

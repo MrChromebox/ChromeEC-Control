@@ -1,0 +1,42 @@
+<div class="page-body">
+@if (message) {
+  <p class="error">{{ message }}</p>
+}
+<section>
+  <h2>Adapter</h2>
+  <dl>
+    <div><dt>AC adapter</dt><dd>{{ status?.battery?.ac ? "connected" : "disconnected" }}</dd></div>
+    <div><dt>Adapter rating</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
+    @if (batteryPresent) {
+      <div><dt>Charger current</dt><dd>{{ status?.battery?.charger_current_ma ?? "—" }} mA</dd></div>
+      <div><dt>Mode</dt><dd>{{ charge?.mode || "—" }}</dd></div>
+      <div><dt>Charge limits</dt><dd>{{ chargeLimitText() }}</dd></div>
+    }
+  </dl>
+</section>
+@if (batteryPresent) {
+  <section>
+    <span class="label">Mode Override:</span>
+    <button type="button" [disabled]="!acConnected" (click)="setMode('normal')">Normal</button>
+    <button type="button" [disabled]="!acConnected" (click)="setMode('idle')">Idle</button>
+    <button type="button" [disabled]="!acConnected" (click)="setMode('discharge')">Discharge</button>
+  </section>
+  <section>
+    <h2>Charge limits</h2>
+    <label class="check">
+      <input type="checkbox" [(ngModel)]="limitsEnabled" />
+      Enable
+    </label>
+    <label>Start <input type="number" min="0" max="100" [(ngModel)]="lower" [disabled]="!limitsEnabled" /></label>
+    <label>Stop <input type="number" min="0" max="100" [(ngModel)]="upper" [disabled]="!limitsEnabled" /></label>
+    <button type="button" (click)="applyLimits()">Apply</button>
+  </section>
+}
+@if (caps?.charge_current_limit) {
+  <section>
+    <h2>Charge current limit</h2>
+    <label>mA <input type="number" min="0" [(ngModel)]="currentMa" /></label>
+    <button type="button" (click)="applyCurrent()">Apply current</button>
+  </section>
+}
+</div>

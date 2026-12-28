@@ -35,7 +35,9 @@ pub const EC_CMD_GET_KEYBD_CONFIG: u16 = 0x012A;
 pub const EC_CMD_KEYBD_TOP_ROW: u16 = 0x013F;
 pub const EC_CMD_GET_CROS_BOARD_INFO: u16 = 0x011F;
 pub const EC_CMD_TYPEC_STATUS: u16 = 0x0133;
+pub const EC_CMD_DISPLAY_SOC: u16 = 0x0137;
 pub const EC_CMD_RGBKBD: u16 = 0x013B;
+pub const EC_CMD_BATTERY_GET_STATIC: u16 = 0x0600;
 
 pub const EC_MEMMAP_TEMP_SENSOR: u8 = 0x00;
 pub const EC_MEMMAP_FAN: u8 = 0x10;
@@ -47,13 +49,24 @@ pub const EC_MEMMAP_BATT_RATE: u8 = 0x44;
 pub const EC_MEMMAP_BATT_CAP: u8 = 0x48;
 pub const EC_MEMMAP_BATT_FLAG: u8 = 0x4c;
 pub const EC_MEMMAP_BATT_DCAP: u8 = 0x50;
+pub const EC_MEMMAP_BATT_DVLT: u8 = 0x54;
 pub const EC_MEMMAP_BATT_LFCC: u8 = 0x58;
+pub const EC_MEMMAP_BATT_CCNT: u8 = 0x5c;
+pub const EC_MEMMAP_BATT_MFGR: u8 = 0x60;
+pub const EC_MEMMAP_BATT_MODEL: u8 = 0x68;
+pub const EC_MEMMAP_BATT_SERIAL: u8 = 0x70;
+pub const EC_MEMMAP_BATT_TYPE: u8 = 0x78;
+pub const EC_MEMMAP_TEXT_MAX: u8 = 8;
 pub const EC_MEMMAP_SIZE: usize = 255;
 pub const EC_MEMMAP_BATT_UNKNOWN: i32 = -1;
+pub const EC_COMM_TEXT_MAX: usize = 8;
+pub const SBS_MAX_STR_OBJ_SIZE: usize = 32;
 
 pub const EC_BATT_FLAG_AC_PRESENT: u8 = 0x01;
 pub const EC_BATT_FLAG_BATT_PRESENT: u8 = 0x02;
 pub const EC_BATT_FLAG_DISCHARGING: u8 = 0x04;
+pub const EC_BATT_FLAG_CHARGING: u8 = 0x08;
+pub const EC_BATT_FLAG_LEVEL_CRITICAL: u8 = 0x10;
 pub const USB_PD_PORT_POWER_SINK: u8 = 2;
 pub const USB_PD_PORT_POWER_SINK_NOT_CHARGING: u8 = 3;
 /// Protocol 3 payload max: 256-byte packet minus the 8-byte header.
@@ -138,7 +151,9 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_USB_PD_POWER_INFO,
     EC_CMD_GET_CROS_BOARD_INFO,
     EC_CMD_TYPEC_STATUS,
+    EC_CMD_DISPLAY_SOC,
     EC_CMD_RGBKBD,
+    EC_CMD_BATTERY_GET_STATIC,
 ];
 
 pub fn command_allowed(cmd: u16) -> bool {
@@ -374,6 +389,98 @@ pub struct EcResponsePowerInfoV1 {
     pub batt_dbpt_support_level: u8,
     pub batt_dbpt_max_peak_power: u8,
     pub batt_dbpt_sus_peak_power: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseDisplaySoc {
+    pub display_soc: i16,
+    pub full_factor: i16,
+    pub shutdown_soc: i16,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsBatteryStatic {
+    pub index: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct EcResponseBatteryStatic {
+    pub design_capacity: u16,
+    pub design_voltage: u16,
+    pub manufacturer: [u8; EC_COMM_TEXT_MAX],
+    pub model: [u8; EC_COMM_TEXT_MAX],
+    pub serial: [u8; EC_COMM_TEXT_MAX],
+    pub kind: [u8; EC_COMM_TEXT_MAX],
+    pub cycle_count: u32,
+}
+
+impl Default for EcResponseBatteryStatic {
+    fn default() -> Self {
+        Self {
+            design_capacity: 0,
+            design_voltage: 0,
+            manufacturer: [0; EC_COMM_TEXT_MAX],
+            model: [0; EC_COMM_TEXT_MAX],
+            serial: [0; EC_COMM_TEXT_MAX],
+            kind: [0; EC_COMM_TEXT_MAX],
+            cycle_count: 0,
+        }
+    }
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct EcResponseBatteryStaticV1 {
+    pub design_capacity: u16,
+    pub design_voltage: u16,
+    pub cycle_count: u32,
+    pub manufacturer: [u8; 12],
+    pub model: [u8; 12],
+    pub serial: [u8; 12],
+    pub kind: [u8; 12],
+}
+
+impl Default for EcResponseBatteryStaticV1 {
+    fn default() -> Self {
+        Self {
+            design_capacity: 0,
+            design_voltage: 0,
+            cycle_count: 0,
+            manufacturer: [0; 12],
+            model: [0; 12],
+            serial: [0; 12],
+            kind: [0; 12],
+        }
+    }
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy)]
+pub struct EcResponseBatteryStaticV2 {
+    pub design_capacity: u16,
+    pub design_voltage: u16,
+    pub cycle_count: u32,
+    pub manufacturer: [u8; SBS_MAX_STR_OBJ_SIZE],
+    pub model: [u8; SBS_MAX_STR_OBJ_SIZE],
+    pub serial: [u8; SBS_MAX_STR_OBJ_SIZE],
+    pub chemistry: [u8; SBS_MAX_STR_OBJ_SIZE],
+}
+
+impl Default for EcResponseBatteryStaticV2 {
+    fn default() -> Self {
+        Self {
+            design_capacity: 0,
+            design_voltage: 0,
+            cycle_count: 0,
+            manufacturer: [0; SBS_MAX_STR_OBJ_SIZE],
+            model: [0; SBS_MAX_STR_OBJ_SIZE],
+            serial: [0; SBS_MAX_STR_OBJ_SIZE],
+            chemistry: [0; SBS_MAX_STR_OBJ_SIZE],
+        }
+    }
 }
 
 #[repr(C, packed)]

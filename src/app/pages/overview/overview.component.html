@@ -55,10 +55,25 @@
       }
     }
   </div>
+  @if (caps?.battery || status?.battery?.present) {
+    <div class="block">
+      <h2>Battery</h2>
+      @if (!status?.battery?.present) {
+        <p>Not Present</p>
+      } @else {
+        <dl>
+          <div><dt>Charge</dt><dd>{{ status!.battery.soc }}%</dd></div>
+          @if (status!.battery.display_soc !== null && status!.battery.display_soc !== undefined) {
+            <div><dt>Display</dt><dd>{{ displaySocText() }}</dd></div>
+          }
+          <div><dt>State</dt><dd>{{ status!.battery.state || "—" }}</dd></div>
+        </dl>
+      }
+    </div>
+  }
   <div class="block">
     <h2>Power</h2>
     <dl>
-      <div><dt>Battery</dt><dd>{{ status?.battery?.present ? (status!.battery.soc + "%") : "—" }}</dd></div>
       <div><dt>AC</dt><dd>{{ status?.battery?.ac ? "connected" : "disconnected" }}</dd></div>
       <div><dt>Adapter</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
       <div><dt>Charge mode</dt><dd>{{ status?.charge?.mode || "—" }}</dd></div>
