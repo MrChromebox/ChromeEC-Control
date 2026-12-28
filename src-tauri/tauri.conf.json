@@ -19,22 +19,20 @@
     "license": "GPL-3.0",
     "linux": {
       "deb": {
-        "depends": ["cbmem"],
+        "depends": ["polkitd | policykit-1"],
         "desktopTemplate": "./linux/chrultrabook-tools.desktop",
+        "postInstallScript": "./linux/postinst.sh",
         "files": {
-          "/usr/libexec/chrultrabook-tools/cbmem-helper": "./linux/cbmem-helper",
-          "/usr/share/polkit-1/actions/com.chrultrabook.tools.policy": "./linux/com.chrultrabook.tools.policy",
           "/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules": "./linux/99-chrultrabook-cros-ec.rules",
           "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
           "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"
         }
       },
       "rpm": {
-        "depends": ["coreboot-utils-cbmem", "polkit"],
+        "depends": ["polkit"],
         "desktopTemplate": "./linux/chrultrabook-tools.desktop",
+        "postInstallScript": "./linux/postinst.sh",
         "files": {
-          "/usr/libexec/chrultrabook-tools/cbmem-helper": "./linux/cbmem-helper",
-          "/usr/share/polkit-1/actions/com.chrultrabook.tools.policy": "./linux/com.chrultrabook.tools.policy",
           "/usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules": "./linux/99-chrultrabook-cros-ec.rules",
           "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
           "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"

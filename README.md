@@ -26,7 +26,7 @@ sudo groupadd -f cros_ec
 sudo usermod -aG cros_ec "$USER"
 ```
 
-`cbmem` diagnostics use a polkit helper. The rest of the app does not need root.
+Boot timestamps and coreboot logs prompt for admin rights when the unprivileged read fails. The rest of the app does not need root.
 
 ### Debian / Ubuntu
 
@@ -36,7 +36,6 @@ Install the `.deb` from the release page:
 sudo apt install ./chrultrabook-tools_*_amd64.deb
 ```
 
-Install `cbmem` if you want coreboot log export (`cbmem` or `coreboot-utils`).
 
 ### Fedora
 
@@ -53,7 +52,7 @@ cd src-tauri/linux/arch
 makepkg -si
 ```
 
-The Arch package installs the already-built `chrultrabook-tools` binary, udev rules, desktop file, and cbmem helper.
+The Arch package installs the already-built `chrultrabook-tools` binary, udev rules, and desktop file.
 
 ### Nix
 
@@ -61,7 +60,7 @@ The Arch package installs the already-built `chrultrabook-tools` binary, udev ru
 nix build
 ```
 
-The Nix package installs the desktop file, udev rules, polkit policy, and cbmem helper.
+The Nix package installs the desktop file and udev rules.
 
 ## Windows
 
@@ -95,7 +94,7 @@ npm run tauri build
 | Fan / charge / kblight | yes | yes |
 | RGB | if EC reports RGBKBD | if EC reports RGBKBD |
 | Keyboard remap | desktop / hwdb / keyd | CrosKB |
-| cbmem logs | native CBMEM, then polkit helper | native cbtable driver |
+| cbmem logs | native CBMEM, then admin prompt | native cbtable driver |
 
 ## License
 

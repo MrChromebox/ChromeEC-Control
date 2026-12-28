@@ -79,10 +79,6 @@ rustPlatform.buildRustPackage (finalAttrs: {
       $out/share/applications/chrultrabook-tools.desktop
     install -Dm644 src-tauri/linux/99-chrultrabook-cros-ec.rules \
       $out/lib/udev/rules.d/99-chrultrabook-cros-ec.rules
-    install -Dm755 src-tauri/linux/cbmem-helper \
-      $out/libexec/chrultrabook-tools/cbmem-helper
-    install -Dm644 src-tauri/linux/com.chrultrabook.tools.policy \
-      $out/share/polkit-1/actions/com.chrultrabook.tools.policy
   '';
 
   meta = with lib; {
