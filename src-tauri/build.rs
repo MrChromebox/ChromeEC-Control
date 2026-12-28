@@ -13,7 +13,7 @@ fn git_describe() -> String {
     println!("cargo:rerun-if-changed={}", repo.join(".git/HEAD").display());
     println!("cargo:rerun-if-changed={}", repo.join(".git/index").display());
     let output = Command::new("git")
-        .args(["describe", "--tags", "--dirty"])
+        .args(["-c", "safe.directory=*", "describe", "--tags", "--dirty"])
         .current_dir(repo)
         .output();
     match output {
