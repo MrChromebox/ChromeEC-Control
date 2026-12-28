@@ -20,11 +20,17 @@ p {
   color: #c8c8cc;
 }
 
-.row {
+.row,
+.modes {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin: 8px 0;
+}
+
+button.active {
+  background: #3d6b4f;
 }
 
 button,

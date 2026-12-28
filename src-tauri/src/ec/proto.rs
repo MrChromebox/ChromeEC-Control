@@ -34,6 +34,8 @@ pub const EC_CMD_USB_PD_PORTS: u16 = 0x0102;
 pub const EC_CMD_USB_PD_POWER_INFO: u16 = 0x0103;
 pub const EC_CMD_GET_KEYBD_CONFIG: u16 = 0x012A;
 pub const EC_CMD_KEYBD_TOP_ROW: u16 = 0x013F;
+pub const KEYBD_TOP_ROW_ACTION: u8 = 0;
+pub const KEYBD_TOP_ROW_FUNCTION: u8 = 1;
 pub const EC_CMD_GET_CROS_BOARD_INFO: u16 = 0x011F;
 pub const EC_CMD_TYPEC_STATUS: u16 = 0x0133;
 pub const EC_CMD_DISPLAY_SOC: u16 = 0x0137;
@@ -156,6 +158,7 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_DISPLAY_SOC,
     EC_CMD_RGBKBD,
     EC_CMD_BATTERY_GET_STATIC,
+    EC_CMD_KEYBD_TOP_ROW,
 ];
 
 pub fn command_allowed(cmd: u16) -> bool {
@@ -249,6 +252,18 @@ pub struct EcResponseKeyboardBacklight {
 #[derive(Clone, Copy, Default)]
 pub struct EcParamsKeyboardBacklight {
     pub percent: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsKeybdTopRow {
+    pub mode: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponseKeybdTopRow {
+    pub mode: u8,
 }
 
 #[repr(C, packed)]

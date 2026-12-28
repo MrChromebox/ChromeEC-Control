@@ -52,14 +52,14 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private capSub = this.ec.caps$.subscribe((caps) => {
     this.caps = caps;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   });
   private statusSub = this.ec.status$.subscribe((status) => {
     this.status = status;
     if (!this.dragging && status?.keyboard_backlight != null) {
       this.brightness = status.keyboard_backlight;
     }
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   });
 
   async ngOnInit() {
@@ -96,6 +96,17 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
     this.capSub.unsubscribe();
     this.statusSub.unsubscribe();
     this.stopCycle();
+  }
+
+  async setTopRow(mode: string) {
+    this.statusBar.clear();
+    try {
+      await this.ec.setTopRowMode(mode);
+      await this.ec.poll();
+      this.cdr.detectChanges();
+    } catch (err) {
+      this.statusBar.error(String(err));
+    }
   }
 
   async setBacklight() {

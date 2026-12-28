@@ -25,6 +25,7 @@ export interface Capabilities {
   activity_light: boolean;
   fan_rpm_control: boolean;
   fan_duty_control: boolean;
+  top_row_control: boolean;
 }
 
 export interface TempReading {
@@ -79,6 +80,7 @@ export interface StatusSnapshot {
   max_temp: number | null;
   fans: FanReading[];
   keyboard_backlight: number | null;
+  top_row_mode: string | null;
   battery: BatteryStatus;
   charge: ChargeControl;
 }

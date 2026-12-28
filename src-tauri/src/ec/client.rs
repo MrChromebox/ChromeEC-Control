@@ -107,6 +107,7 @@ pub struct Capabilities {
     pub activity_light: bool,
     pub fan_rpm_control: bool,
     pub fan_duty_control: bool,
+    pub top_row_control: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -115,6 +116,8 @@ pub struct StatusSnapshot {
     pub max_temp: Option<i16>,
     pub fans: Vec<FanReading>,
     pub keyboard_backlight: Option<u8>,
+    /// "vivaldi" or "fn" when the EC top-row toggle is present.
+    pub top_row_mode: Option<String>,
     pub battery: BatteryStatus,
     pub charge: ChargeControl,
 }
@@ -433,6 +436,9 @@ impl EcClient {
                     caps.charge_control_version = if text.contains('~') { 2 } else { 1 };
                 }
                 caps.keyboard = caps.keyboard_backlight || caps.rgb;
+                if execute::run_ectool(&["toprow"]).is_ok() {
+                    caps.keyboard = true;
+                }
             }
             _ => unreachable!("native transport is handled above"),
         }
@@ -448,6 +454,11 @@ impl EcClient {
                 caps.fan_rpm_control = true;
                 caps.fan_duty_control = true;
             }
+        }
+        // GET succeeds only when the EC has Vivaldi and the top-row command.
+        caps.top_row_control = self.top_row_mode().is_some();
+        if caps.top_row_control {
+            caps.keyboard = true;
         }
         caps
     }
@@ -860,6 +871,56 @@ impl EcClient {
                     #[cfg(not(target_os = "linux"))]
                     None
                 }),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn top_row_mode(&self) -> Option<String> {
+        match &self.transport {
+            _ if self.is_native() => {
+                let bytes = self
+                    .cmd(
+                        0,
+                        EC_CMD_KEYBD_TOP_ROW,
+                        &[],
+                        std::mem::size_of::<EcResponseKeybdTopRow>(),
+                    )
+                    .ok()?;
+                let resp = from_bytes::<EcResponseKeybdTopRow>(&bytes).ok()?;
+                top_row_mode_name(resp.mode)
+            }
+            Transport::Ectool => execute::run_ectool(&["toprow"])
+                .ok()
+                .and_then(|text| parse_ectool_top_row(&text)),
+            _ => unreachable!("native transport is handled above"),
+        }
+    }
+
+    pub fn set_top_row_mode(&self, mode: &str) -> Result<(), String> {
+        let value = match mode {
+            "vivaldi" | "action" => KEYBD_TOP_ROW_ACTION,
+            "fn" | "function" => KEYBD_TOP_ROW_FUNCTION,
+            _ => return Err("Unknown top-row mode".into()),
+        };
+        match &self.transport {
+            _ if self.is_native() => {
+                let params = EcParamsKeybdTopRow { mode: value };
+                self.cmd(
+                    0,
+                    EC_CMD_KEYBD_TOP_ROW,
+                    as_bytes(&params),
+                    std::mem::size_of::<EcResponseKeybdTopRow>(),
+                )?;
+                Ok(())
+            }
+            Transport::Ectool => {
+                let arg = if value == KEYBD_TOP_ROW_FUNCTION {
+                    "function"
+                } else {
+                    "action"
+                };
+                execute::run_ectool(&["toprow", arg]).map(|_| ())
+            }
             _ => unreachable!("native transport is handled above"),
         }
     }
@@ -1663,6 +1724,7 @@ impl EcClient {
             max_temp,
             fans: self.fans(),
             keyboard_backlight: self.keyboard_backlight(),
+            top_row_mode: self.top_row_mode(),
             battery: self.battery(),
             charge: self.charge_control(),
         }
@@ -2052,5 +2114,24 @@ fn nonzero_u16(value: u16) -> Option<i32> {
         None
     } else {
         Some(value as i32)
+    }
+}
+
+fn top_row_mode_name(mode: u8) -> Option<String> {
+    match mode {
+        KEYBD_TOP_ROW_ACTION => Some("vivaldi".into()),
+        KEYBD_TOP_ROW_FUNCTION => Some("fn".into()),
+        _ => None,
+    }
+}
+
+fn parse_ectool_top_row(text: &str) -> Option<String> {
+    let lower = text.to_lowercase();
+    if lower.contains("function") || lower.contains("f1") {
+        Some("fn".into())
+    } else if lower.contains("action") || lower.contains("vivaldi") {
+        Some("vivaldi".into())
+    } else {
+        None
     }
 }

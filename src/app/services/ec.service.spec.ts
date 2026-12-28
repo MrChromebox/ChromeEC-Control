@@ -36,6 +36,7 @@ describe("EcService", () => {
             activity_light: false,
             fan_rpm_control: true,
             fan_duty_control: true,
+            top_row_control: true,
           };
         }
         if (cmd === "get_status") {
@@ -44,6 +45,7 @@ describe("EcService", () => {
             max_temp: 42,
             fans: [{ index: 0, rpm: 3200, duty: 40, auto: true, status: "ok" }],
             keyboard_backlight: 50,
+            top_row_mode: "vivaldi",
             battery: {
               present: true,
               ac: true,

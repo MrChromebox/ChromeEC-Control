@@ -32,6 +32,7 @@ describe("OverviewComponent", () => {
       activity_light: false,
       fan_rpm_control: true,
       fan_duty_control: true,
+      top_row_control: true,
     });
     const status$ = new BehaviorSubject({
       temps: [{ name: "cpu", celsius: 40, status: "ok" }],
@@ -48,6 +49,7 @@ describe("OverviewComponent", () => {
         },
       ],
       keyboard_backlight: 20,
+      top_row_mode: "vivaldi",
       battery: {
         present: true,
         ac: true,
@@ -107,7 +109,9 @@ describe("OverviewComponent", () => {
     expect(text).toContain("Fan(s)");
     expect(text).toContain("Requested RPM");
     expect(text).toContain("Keyboard");
-    expect(text).toContain("Keyboard backlight");
+    expect(text).toContain("Backlight");
+    expect(text).toContain("Top row");
+    expect(text).toContain("Vivaldi");
     expect(text).toContain("Charge control");
     expect(text).toContain("Linux /dev/cros_ec");
     expect(text).toContain("Battery");

@@ -16,13 +16,16 @@
   </div>
   <div class="block">
     <h2>Keyboard</h2>
-    @if (!caps?.keyboard && !caps?.keyboard_backlight && !caps?.rgb) {
+    @if (!caps?.keyboard && !caps?.keyboard_backlight && !caps?.rgb && !caps?.top_row_control) {
       <p>Not Present</p>
     } @else {
       <dl>
         <div><dt>Keyboard</dt><dd>{{ caps?.keyboard ? "yes" : "no" }}</dd></div>
         <div><dt>Backlight</dt><dd>{{ caps?.keyboard_backlight ? "yes" : "Not Present" }}</dd></div>
         <div><dt>RGB</dt><dd>{{ caps?.rgb ? caps!.rgb_type : "Not Present" }}</dd></div>
+        @if (caps?.top_row_control) {
+          <div><dt>Top row</dt><dd>{{ topRowText() }}</dd></div>
+        }
       </dl>
     }
   </div>

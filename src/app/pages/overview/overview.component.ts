@@ -62,4 +62,15 @@ export class OverviewComponent implements OnInit, OnDestroy {
     }
     return `${(tenths / 10).toFixed(1)}%`;
   }
+
+  topRowText(): string {
+    switch (this.status?.top_row_mode) {
+      case "fn":
+        return "Fn-keys";
+      case "vivaldi":
+        return "Vivaldi";
+      default:
+        return "—";
+    }
+  }
 }

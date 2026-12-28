@@ -17,6 +17,27 @@
       </div>
     </div>
   }
+  @if (caps?.top_row_control) {
+    <div class="block">
+      <h2>Top row</h2>
+      <div class="modes">
+        <button
+          type="button"
+          (click)="setTopRow('vivaldi')"
+          [class.active]="status?.top_row_mode === 'vivaldi'"
+        >
+          Vivaldi
+        </button>
+        <button
+          type="button"
+          (click)="setTopRow('fn')"
+          [class.active]="status?.top_row_mode === 'fn'"
+        >
+          Fn-keys
+        </button>
+      </div>
+    </div>
+  }
   @if (caps?.rgb) {
     <div class="block">
       <h2>RGB {{ caps!.rgb_type }}</h2>

@@ -80,6 +80,11 @@ fn set_kblight(state: State<AppState>, percent: u8) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
+fn set_top_row(state: State<AppState>, mode: String) -> Result<(), String> {
+    state.ec.with_client(|c| c.set_top_row_mode(&mode))
+}
+
+#[tauri::command(async)]
 fn set_rgb(
     state: State<AppState>,
     mode: String,
@@ -521,6 +526,7 @@ fn main() {
             get_status,
             set_fan_mode,
             set_kblight,
+            set_top_row,
             set_rgb,
             get_charge_control,
             set_charge_mode,

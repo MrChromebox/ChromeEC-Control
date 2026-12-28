@@ -36,6 +36,7 @@ const DEFAULT_CAPS: Capabilities = {
   activity_light: false,
   fan_rpm_control: false,
   fan_duty_control: false,
+  top_row_control: false,
 };
 
 @Injectable({ providedIn: "root" })
@@ -107,6 +108,10 @@ export class EcService {
 
   setKeyboardBacklight(percent: number) {
     return invoke("set_kblight", { percent });
+  }
+
+  setTopRowMode(mode: string) {
+    return invoke("set_top_row", { mode });
   }
 
   setRgb(mode: string, color?: string, brightness?: number) {
