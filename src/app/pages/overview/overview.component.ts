@@ -15,6 +15,7 @@ export class OverviewComponent implements OnInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private sub = this.ec.status$.subscribe((status) => {
     this.status = status;
+    void this.refreshTablet();
     this.cdr.markForCheck();
   });
   private capSub = this.ec.caps$.subscribe((caps) => {
@@ -25,12 +26,17 @@ export class OverviewComponent implements OnInit, OnDestroy {
   async ngOnInit() {
     this.caps = this.ec.caps$.value;
     this.status = this.ec.status$.value;
+    await this.refreshTablet();
+    this.cdr.detectChanges();
+  }
+
+  private async refreshTablet() {
     try {
       this.tablet = await this.ec.tabletMode();
     } catch {
       this.tablet = null;
     }
-    this.cdr.detectChanges();
+    this.cdr.markForCheck();
   }
 
   ngOnDestroy() {

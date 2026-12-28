@@ -1965,34 +1965,83 @@ impl EcClient {
     }
 
     pub fn tablet_mode(&self) -> Option<bool> {
+        // Shared firmware images can expose GOOG0006, VBTN, and an MKBP
+        // tablet switch on clamshell SKUs such as CRET. Runtime sensor
+        // count and a reliable lid angle show whether this unit actually
+        // has the tablet hardware stuffed.
+        if !self.tablet_sensors_stuffed() {
+            return None;
+        }
+        let lid_tablet = self.tablet_mode_from_lid_angle()?;
         if let Some(supported) = self.mkbp_switches(EC_MKBP_INFO_SUPPORTED) {
             if supported & EC_MKBP_TABLET_MODE != 0 {
                 if let Some(current) = self.mkbp_switches(EC_MKBP_INFO_CURRENT) {
                     return Some(current & EC_MKBP_TABLET_MODE != 0);
                 }
-                return os_tablet_mode();
             }
         }
-        // Host memmap 0x09 is temp sensor 9, not ACPI TBMD. Require a real
-        // tablet source, and skip clamshells that have neither a tablet
-        // switch nor accelerometers.
-        if !self.accel_present() {
-            return None;
-        }
-        os_tablet_mode()
+        Some(lid_tablet)
     }
 
-    fn accel_present(&self) -> bool {
-        if self
-            .get_features()
-            .is_some_and(|flags| feature_set(flags, EC_FEATURE_MOTION_SENSE))
-        {
-            return true;
+    fn tablet_sensors_stuffed(&self) -> bool {
+        if let Some(count) = self.motion_sensor_count() {
+            return count > 0;
         }
         self.memmap(EC_MEMMAP_ACC_STATUS, 1)
             .ok()
             .and_then(|v| v.first().copied())
             .is_some_and(|status| status & EC_MEMMAP_ACC_STATUS_PRESENCE_BIT != 0)
+    }
+
+    fn motion_sensor_count(&self) -> Option<u8> {
+        if !self.is_native() {
+            return None;
+        }
+        let version = self
+            .highest_version(EC_CMD_MOTION_SENSE_CMD, 4)
+            .unwrap_or(1);
+        let params = EcParamsMotionSenseDump {
+            cmd: MOTIONSENSE_CMD_DUMP,
+            max_sensor_count: 0,
+        };
+        let bytes = self
+            .cmd(version, EC_CMD_MOTION_SENSE_CMD, as_bytes(&params), 2)
+            .ok()?;
+        bytes.get(1).copied()
+    }
+
+    fn tablet_mode_from_lid_angle(&self) -> Option<bool> {
+        let angle = self.lid_angle()?;
+        if angle == EC_LID_ANGLE_UNRELIABLE || angle > 360 {
+            return None;
+        }
+        Some(angle > EC_TABLET_MODE_ANGLE)
+    }
+
+    fn lid_angle(&self) -> Option<u16> {
+        if let Some(angle) = self.lid_angle_from_hostcmd() {
+            return Some(angle);
+        }
+        let bytes = self.memmap(EC_MEMMAP_ACC_DATA, 2).ok()?;
+        let raw: [u8; 2] = bytes.get(..2)?.try_into().ok()?;
+        Some(u16::from_le_bytes(raw))
+    }
+
+    fn lid_angle_from_hostcmd(&self) -> Option<u16> {
+        if !self.is_native() {
+            return None;
+        }
+        let version = self
+            .highest_version(EC_CMD_MOTION_SENSE_CMD, 4)
+            .unwrap_or(1);
+        let params = EcParamsMotionSenseLidAngle {
+            cmd: MOTIONSENSE_CMD_LID_ANGLE,
+        };
+        let bytes = self
+            .cmd(version, EC_CMD_MOTION_SENSE_CMD, as_bytes(&params), 2)
+            .ok()?;
+        let raw: [u8; 2] = bytes.get(..2)?.try_into().ok()?;
+        Some(u16::from_le_bytes(raw))
     }
 
     fn mkbp_switches(&self, info_type: u8) -> Option<u32> {
@@ -2091,109 +2140,6 @@ fn ectool_hello() -> Result<(), String> {
     } else {
         Err(format!("Unexpected hello response: {output}"))
     }
-}
-
-fn os_tablet_mode() -> Option<bool> {
-    #[cfg(windows)]
-    {
-        if !windows_tablet_device_present() {
-            return None;
-        }
-        return windows_tablet_mode();
-    }
-    #[cfg(target_os = "linux")]
-    {
-        linux_tablet_mode()
-    }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    {
-        None
-    }
-}
-
-#[cfg(windows)]
-fn windows_tablet_device_present() -> bool {
-    use winreg::enums::*;
-    use winreg::RegKey;
-    const CONFIGFLAG_DISABLED: u32 = 0x0000_0001;
-    const CONFIGFLAG_REMOVED: u32 = 0x0000_0002;
-    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let Ok(root) = hklm.open_subkey(r"SYSTEM\CurrentControlSet\Enum\ACPI\GOOG0006") else {
-        return false;
-    };
-    root.enum_keys().flatten().any(|name| {
-        let Ok(instance) = root.open_subkey(&name) else {
-            return false;
-        };
-        let flags: u32 = instance.get_value("ConfigFlags").unwrap_or(0);
-        flags & (CONFIGFLAG_DISABLED | CONFIGFLAG_REMOVED) == 0
-    })
-}
-
-#[cfg(windows)]
-fn windows_tablet_mode() -> Option<bool> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CONVERTIBLESLATEMODE};
-    // 0 means slate/tablet; a clamshell reports a nonzero laptop state.
-    Some(unsafe { GetSystemMetrics(SM_CONVERTIBLESLATEMODE) } == 0)
-}
-
-#[cfg(target_os = "linux")]
-fn linux_tablet_mode() -> Option<bool> {
-    const SW_TABLET_MODE: u32 = 1;
-    let entries = std::fs::read_dir("/sys/class/input").ok()?;
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if !name.starts_with("event") {
-            continue;
-        }
-        let sw_path = entry.path().join("device/capabilities/sw");
-        let Ok(sw) = std::fs::read_to_string(&sw_path) else {
-            continue;
-        };
-        let bits = sw
-            .split_whitespace()
-            .next()
-            .and_then(|word| u64::from_str_radix(word, 16).ok())
-            .unwrap_or(0);
-        if bits & (1 << SW_TABLET_MODE) == 0 {
-            continue;
-        }
-        if let Some(state) = linux_input_tablet_switch(&name) {
-            return Some(state);
-        }
-    }
-    None
-}
-
-#[cfg(target_os = "linux")]
-fn linux_input_tablet_switch(event: &str) -> Option<bool> {
-    use std::fs::OpenOptions;
-    use std::os::unix::io::AsRawFd;
-
-    const SW_TABLET_MODE: usize = 1;
-    let file = OpenOptions::new()
-        .read(true)
-        .open(format!("/dev/input/{event}"))
-        .ok()?;
-    let mut bits = [0u8; 8];
-    let rc = unsafe {
-        libc::ioctl(
-            file.as_raw_fd(),
-            eviocgsw(bits.len() as u32) as libc::Ioctl,
-            bits.as_mut_ptr(),
-        )
-    };
-    if rc < 0 {
-        return None;
-    }
-    Some(bits[SW_TABLET_MODE / 8] & (1 << (SW_TABLET_MODE % 8)) != 0)
-}
-
-#[cfg(target_os = "linux")]
-const fn eviocgsw(len: u32) -> u32 {
-    // EVIOCGSW(len) = _IOC(_IOC_READ, 'E', 0x1b, len)
-    (2 << 30) | (len << 16) | ((b'E' as u32) << 8) | 0x1b
 }
 
 pub fn board_name() -> String {

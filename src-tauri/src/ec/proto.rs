@@ -20,7 +20,10 @@ pub const EC_CMD_PWM_GET_FAN_DUTY: u16 = 0x0027;
 pub const EC_CMD_LIGHTBAR_CMD: u16 = 0x0028;
 pub const EC_CMD_LED_CONTROL: u16 = 0x0029;
 pub const EC_CMD_USB_CHARGE_SET_MODE: u16 = 0x0030;
+pub const EC_CMD_MOTION_SENSE_CMD: u16 = 0x002B;
 pub const EC_CMD_MKBP_INFO: u16 = 0x0061;
+pub const MOTIONSENSE_CMD_DUMP: u8 = 0;
+pub const MOTIONSENSE_CMD_LID_ANGLE: u8 = 14;
 pub const EC_MKBP_INFO_SUPPORTED: u8 = 1;
 pub const EC_MKBP_INFO_CURRENT: u8 = 2;
 pub const EC_MKBP_EVENT_SWITCH: u8 = 4;
@@ -55,6 +58,9 @@ pub const EC_MEMMAP_THERMAL_VERSION: u8 = 0x23;
 pub const EC_MEMMAP_SWITCHES: u8 = 0x30;
 pub const EC_MEMMAP_ACC_STATUS: u8 = 0x90;
 pub const EC_MEMMAP_ACC_STATUS_PRESENCE_BIT: u8 = 1 << 7;
+pub const EC_MEMMAP_ACC_DATA: u8 = 0x92;
+pub const EC_LID_ANGLE_UNRELIABLE: u16 = 500;
+pub const EC_TABLET_MODE_ANGLE: u16 = 180;
 pub const EC_MEMMAP_BATT_VOLT: u8 = 0x40;
 pub const EC_MEMMAP_BATT_RATE: u8 = 0x44;
 pub const EC_MEMMAP_BATT_CAP: u8 = 0x48;
@@ -180,6 +186,7 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_USB_PD_POWER_INFO,
     EC_CMD_CHARGE_PORT_COUNT,
     EC_CMD_GET_CROS_BOARD_INFO,
+    EC_CMD_MOTION_SENSE_CMD,
     EC_CMD_MKBP_INFO,
     EC_CMD_TYPEC_STATUS,
     EC_CMD_DISPLAY_SOC,
@@ -252,6 +259,19 @@ pub struct EcParamsGetCmdVersionsV1 {
 pub struct EcParamsMkbpInfo {
     pub info_type: u8,
     pub event_type: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsMotionSenseDump {
+    pub cmd: u8,
+    pub max_sensor_count: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsMotionSenseLidAngle {
+    pub cmd: u8,
 }
 
 #[repr(C, packed)]
@@ -754,6 +774,7 @@ mod tests {
         assert!(command_allowed(EC_CMD_CHARGE_PORT_COUNT));
         assert!(command_allowed(EC_CMD_USB_PD_CONTROL));
         assert!(command_allowed(EC_CMD_MKBP_INFO));
+        assert!(command_allowed(EC_CMD_MOTION_SENSE_CMD));
     }
 
     #[test]
