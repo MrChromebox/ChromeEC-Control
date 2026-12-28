@@ -454,6 +454,16 @@ impl EcClient {
         }
     }
 
+    fn has_fan(&self) -> bool {
+        if !self.is_native() {
+            return true;
+        }
+        match self.get_features() {
+            Some(flags) => feature_set(flags, EC_FEATURE_PWM_FAN),
+            None => self.fan_read_test(),
+        }
+    }
+
     fn fan_read_test(&self) -> bool {
         let params = EcParamsGetFanDuty { fan_idx: 0 };
         self.cmd(
@@ -551,6 +561,11 @@ impl EcClient {
     }
 
     pub fn fans(&self) -> Vec<FanReading> {
+        // Fanless ECs leave the fan memmap as zeros. That is also the
+        // stopped-fan reading, so require the PWM fan feature first.
+        if !self.has_fan() {
+            return Vec::new();
+        }
         match &self.transport {
             _ if self.is_native() => {
                 let native = self.fans_native();
