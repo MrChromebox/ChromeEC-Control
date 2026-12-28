@@ -537,8 +537,9 @@ impl EcClient {
     }
 
     fn keyboard_supported(&self) -> bool {
-        self.command_supported(EC_CMD_MKBP_INFO)
-            || self.command_supported(EC_CMD_GET_KEYBD_CONFIG)
+        // MKBP is present on chromeboxes for the power button, so it is not
+        // evidence of a keyboard. Prefer the keyboard config / top-row commands.
+        self.command_supported(EC_CMD_GET_KEYBD_CONFIG)
             || self.command_supported(EC_CMD_KEYBD_TOP_ROW)
     }
 
