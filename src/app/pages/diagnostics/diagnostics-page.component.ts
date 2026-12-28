@@ -3,6 +3,8 @@ import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
 import { StatusBarService } from "../../services/status-bar.service";
 
+const MAKE_SELECTION = "Make a Selection";
+
 @Component({
   selector: "app-diagnostics-page",
   imports: [FormsModule],
@@ -10,27 +12,41 @@ import { StatusBarService } from "../../services/status-bar.service";
   styleUrl: "./diagnostics-page.component.scss",
 })
 export class DiagnosticsPageComponent {
-  selected = "EC Console Log";
+  readonly makeSelection = MAKE_SELECTION;
+  selected = MAKE_SELECTION;
   output = "";
   options = [
-    "Boot Timestamps",
-    "Coreboot Log",
-    "Coreboot Extended Log",
-    "EC Console Log",
+    MAKE_SELECTION,
     "Battery Information",
+    "Boot Timestamps",
+    "CBI",
+    "coreboot extended log",
+    "coreboot log",
     "EC Chip Information",
+    "EC Console Log",
     "EC Protocol Information",
     "Panic Information",
-    "Temperature Sensor Information",
     "Power Delivery Information",
-    "CBI",
+    "Temperature Sensor Information",
   ];
 
   private readonly ec = inject(EcService);
   private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
 
-  async run() {
+  async onSelect() {
+    if (this.selected === MAKE_SELECTION) {
+      return;
+    }
+    await this.refresh();
+  }
+
+  async refresh() {
+    if (this.selected === MAKE_SELECTION) {
+      this.statusBar.error("Make a selection.");
+      this.cdr.detectChanges();
+      return;
+    }
     this.statusBar.clear();
     try {
       this.output = await this.ec.diagnostics(this.selected);

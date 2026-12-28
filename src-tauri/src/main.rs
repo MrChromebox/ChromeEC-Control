@@ -164,8 +164,8 @@ fn diagnostics(state: State<AppState>, selected: String) -> Result<String, Strin
         "Boot Timestraps" | "Boot Timestamps" => {
             execute::run_cbmem(&["-t"]).map(|text| timestamps::fill_descriptions(&text))
         }
-        "Coreboot Log" => execute::run_cbmem(&["-c1"]),
-        "Coreboot Extended Log" => execute::run_cbmem(&["-c"]),
+        "coreboot log" | "Coreboot Log" => execute::run_cbmem(&["-c1"]),
+        "coreboot extended log" | "Coreboot Extended Log" => execute::run_cbmem(&["-c"]),
         "EC Console Log" => state.ec.with_client(|c| c.console()),
         "Battery Information" => state
             .ec

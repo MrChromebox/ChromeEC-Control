@@ -1,11 +1,11 @@
 <h1>Diagnostics</h1>
 <section>
-  <select [(ngModel)]="selected">
+  <select [(ngModel)]="selected" (ngModelChange)="onSelect()">
     @for (option of options; track option) {
       <option [value]="option">{{ option }}</option>
     }
   </select>
-  <button type="button" (click)="run()">Run</button>
+  <button type="button" (click)="refresh()">Refresh</button>
   <button type="button" (click)="copy()">Copy</button>
   <button type="button" (click)="bundle()">Export support bundle</button>
 </section>
