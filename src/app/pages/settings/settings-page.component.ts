@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from "@angular/core";
+import { Component, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
 import { StatusBarService } from "../../services/status-bar.service";
@@ -10,7 +10,7 @@ import { Capabilities } from "../../models";
   templateUrl: "./settings-page.component.html",
   styleUrl: "./settings-page.component.scss",
 })
-export class SettingsPageComponent implements OnInit {
+export class SettingsPageComponent implements OnInit, OnDestroy {
   caps: Capabilities | null = null;
   autostart = false;
   startTray = false;
@@ -20,6 +20,9 @@ export class SettingsPageComponent implements OnInit {
 
   private readonly ec = inject(EcService);
   private readonly statusBar = inject(StatusBarService);
+  private readonly capSub = this.ec.caps$.subscribe((caps) => {
+    this.caps = caps;
+  });
 
   async ngOnInit() {
     this.caps = this.ec.caps$.value;
@@ -37,13 +40,18 @@ export class SettingsPageComponent implements OnInit {
     }
   }
 
+  ngOnDestroy() {
+    this.capSub.unsubscribe();
+  }
+
   async save() {
     this.statusBar.clear();
     try {
       await this.ec.autostart(this.autostart);
       await this.ec.storageSet("start_app_tray", String(this.startTray));
       await this.ec.storageSet("app_tray", String(this.closeTray));
-      await this.ec.storageSet("fan_boot", String(this.fanBoot));
+      const fanBoot = this.caps?.connected && !this.caps.fans ? false : this.fanBoot;
+      await this.ec.storageSet("fan_boot", String(fanBoot));
       this.statusBar.info("Settings saved.");
     } catch (err) {
       this.statusBar.error(String(err));

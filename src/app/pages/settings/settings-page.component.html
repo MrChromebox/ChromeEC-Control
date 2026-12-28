@@ -2,7 +2,9 @@
 <label><input type="checkbox" [(ngModel)]="autostart" /> Start on login</label>
 <label><input type="checkbox" [(ngModel)]="startTray" /> Start in tray</label>
 <label><input type="checkbox" [(ngModel)]="closeTray" /> Close to tray</label>
-<label><input type="checkbox" [(ngModel)]="fanBoot" /> Apply custom fan profile at boot</label>
+@if (caps?.fans) {
+  <label><input type="checkbox" [(ngModel)]="fanBoot" /> Apply custom fan profile at boot</label>
+}
 <div class="row">
   <button type="button" (click)="save()">Save</button>
   <button type="button" (click)="reconnect()">Reconnect EC</button>
