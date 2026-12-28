@@ -1550,6 +1550,11 @@ impl EcClient {
                 return kind;
             }
         }
+        // Haswell-era firmware such as Wolf has a barrel jack and no
+        // USB_PD_PORTS or USB_PD_POWER_INFO commands.
+        if self.pd_port_count() == 0 {
+            return "barrel jack".into();
+        }
         String::new()
     }
 
