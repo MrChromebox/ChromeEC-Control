@@ -50,6 +50,11 @@ export class PowerPageComponent implements OnInit, OnDestroy {
     return this.status?.battery?.adapter_type === "barrel jack";
   }
 
+  chargeLimitsSupported(): boolean {
+    const version = this.caps?.charge_control_version || this.charge?.version || 0;
+    return version >= 2;
+  }
+
   chargeLimitText(): string {
     if (!this.charge?.supported) {
       return "—";

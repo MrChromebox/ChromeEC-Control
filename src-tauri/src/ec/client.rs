@@ -390,10 +390,10 @@ impl EcClient {
                 if let Some(ver) = self.highest_version(EC_CMD_CHARGE_CONTROL, 3) {
                     caps.charge_control = ver >= 1;
                     caps.charge_control_version = ver as u8;
-                } else if self.charge_control_get_ok(2) {
-                    caps.charge_control = true;
-                    caps.charge_control_version = 2;
                 } else if self.charge_control_get_ok(1) {
+                    // GET_CMD_VERSIONS can fail on a busy probe. A v1 GET still
+                    // means charge mode exists; sustainer/limits need v2 from
+                    // the version mask.
                     caps.charge_control = true;
                     caps.charge_control_version = 1;
                 }
@@ -1083,10 +1083,9 @@ impl EcClient {
     fn charge_native(&self) -> ChargeControl {
         let version = self.highest_version(EC_CMD_CHARGE_CONTROL, 3).or_else(|| {
             // Older firmware still answers CHARGE_CONTROL even when
-            // GET_CMD_VERSIONS fails during a busy probe.
-            [2, 1]
-                .into_iter()
-                .find(|candidate| self.charge_control_get_ok(*candidate))
+            // GET_CMD_VERSIONS fails during a busy probe. Do not treat that
+            // GET as v2: charge limits require the version mask.
+            self.charge_control_get_ok(1).then_some(1)
         });
         let Some(version) = version else {
             return ChargeControl::default();
