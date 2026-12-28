@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
+import { StatusBarService } from "../../services/status-bar.service";
 import { ChargeControl, StatusSnapshot } from "../../models";
 
 @Component({
@@ -16,9 +17,9 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
   lower = 0;
   upper = 100;
   currentMa = 0;
-  message = "";
   private limitsLoaded = false;
   private readonly ec = inject(EcService);
+  private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
   private sub = this.ec.status$.subscribe((status) => {
     this.status = status;
@@ -61,7 +62,7 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
   }
 
   async setMode(mode: string) {
-    this.message = "";
+    this.statusBar.clear();
     if (!this.acConnected) {
       return;
     }
@@ -69,16 +70,16 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
       await this.ec.setChargeMode(mode);
       this.charge = (await this.ec.getCharge()) as ChargeControl;
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
   async applyLimits() {
-    this.message = "";
+    this.statusBar.clear();
     try {
       if (this.limitsEnabled) {
         if (this.lower < 0 || this.upper > 100 || this.lower > this.upper) {
-          this.message = "Start limit must be between 0 and 100 and not above the stop limit.";
+          this.statusBar.error("Start limit must be between 0 and 100 and not above the stop limit.");
           return;
         }
         await this.ec.setChargeLimits(this.lower, this.upper);
@@ -89,16 +90,16 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
       this.limitsLoaded = false;
       this.populateLimits(this.charge);
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
   async applyCurrent() {
-    this.message = "";
+    this.statusBar.clear();
     try {
       await this.ec.setChargeCurrent(this.currentMa);
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 

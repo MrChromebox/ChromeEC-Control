@@ -1,6 +1,7 @@
 import { Component, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
+import { StatusBarService } from "../../services/status-bar.service";
 import { Capabilities } from "../../models";
 
 @Component({
@@ -17,9 +18,9 @@ export class SettingsPageComponent implements OnInit {
   fanBoot = false;
   zoom = 1;
   activity = "Off";
-  message = "";
 
   private readonly ec = inject(EcService);
+  private readonly statusBar = inject(StatusBarService);
 
   async ngOnInit() {
     this.caps = this.ec.caps$.value;
@@ -42,7 +43,7 @@ export class SettingsPageComponent implements OnInit {
   }
 
   async save() {
-    this.message = "";
+    this.statusBar.clear();
     try {
       await this.ec.autostart(this.autostart);
       await this.ec.storageSet("start_app_tray", String(this.startTray));
@@ -50,9 +51,9 @@ export class SettingsPageComponent implements OnInit {
       await this.ec.storageSet("fan_boot", String(this.fanBoot));
       await this.ec.storageSet("zoom", String(this.zoom));
       await this.ec.setZoom(this.zoom);
-      this.message = "Settings saved.";
+      this.statusBar.info("Settings saved.");
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
@@ -73,7 +74,7 @@ export class SettingsPageComponent implements OnInit {
         await this.ec.setActivityLight(on ? this.activity : "Off");
       }
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
@@ -81,7 +82,7 @@ export class SettingsPageComponent implements OnInit {
     try {
       await this.ec.setActivityLight(this.activity);
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 

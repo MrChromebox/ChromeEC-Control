@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
+import { StatusBarService } from "../../services/status-bar.service";
 import { FanProfile, StatusSnapshot } from "../../models";
 
 const DEFAULT_PROFILES: FanProfile[] = [
@@ -35,8 +36,8 @@ export class FansComponent implements OnInit, OnDestroy {
   mode = "default";
   profiles: FanProfile[] = [];
   selected = 0;
-  message = "";
   private readonly ec = inject(EcService);
+  private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
   private sub = this.ec.status$.subscribe((status) => {
     this.status = status;
@@ -74,12 +75,12 @@ export class FansComponent implements OnInit, OnDestroy {
   }
 
   async apply(mode: string) {
-    this.message = "";
+    this.statusBar.clear();
     try {
       await this.ec.setFanMode(mode, mode === "custom" ? this.curve() : undefined);
       this.mode = mode;
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
@@ -100,12 +101,12 @@ export class FansComponent implements OnInit, OnDestroy {
         await this.apply("custom");
       }
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
   async saveProfile() {
-    this.message = "";
+    this.statusBar.clear();
     const current = this.profiles[this.selected];
     if (!current) {
       return;
@@ -125,9 +126,9 @@ export class FansComponent implements OnInit, OnDestroy {
       if (this.mode === "custom") {
         await this.apply("custom");
       }
-      this.message = "Profile saved.";
+      this.statusBar.info("Profile saved.");
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 

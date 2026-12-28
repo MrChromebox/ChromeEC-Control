@@ -21,9 +21,9 @@
     </div>
   </nav>
   <main>
-    @if (ec.error) {
-      <p class="error">{{ ec.error }}</p>
-    }
     <router-outlet />
   </main>
+  <footer class="statusbar" [class.error]="statusKind === 'error'" [class.info]="statusKind === 'info'">
+    {{ statusText }}
+  </footer>
 </div>

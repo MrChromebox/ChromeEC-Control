@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from "@angular/core";
-import { RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
+import { NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from "@angular/router";
 import { EcService } from "../services/ec.service";
+import { StatusBarService, StatusMessage } from "../services/status-bar.service";
 import { Capabilities } from "../models";
 
 @Component({
@@ -11,14 +12,37 @@ import { Capabilities } from "../models";
 })
 export class ShellComponent implements OnInit, OnDestroy {
   caps: Capabilities | null = null;
+  status: StatusMessage = { text: "", kind: "" };
   private timer: ReturnType<typeof setInterval> | null = null;
   readonly ec = inject(EcService);
+  private readonly statusBar = inject(StatusBarService);
+  private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
+
+  get statusText(): string {
+    return this.status.text || this.ec.error;
+  }
+
+  get statusKind(): string {
+    if (this.status.text) {
+      return this.status.kind;
+    }
+    return this.ec.error ? "error" : "";
+  }
 
   async ngOnInit() {
     this.ec.caps$.subscribe((caps) => {
       this.caps = caps;
       this.cdr.markForCheck();
+    });
+    this.statusBar.message$.subscribe((status) => {
+      this.status = status;
+      this.cdr.markForCheck();
+    });
+    this.router.events.subscribe((event) => {
+      if (event instanceof NavigationStart) {
+        this.statusBar.clear();
+      }
     });
     this.caps = await this.ec.refreshCaps();
     await this.ec.poll();

@@ -1,6 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
+import { StatusBarService } from "../../services/status-bar.service";
 import { Capabilities, StatusSnapshot } from "../../models";
 
 interface RemapKey {
@@ -45,9 +46,9 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
   os = "linux";
   linuxHelp = "";
   remap: ConfigFileJson | null = null;
-  message = "";
   dragging = false;
   private readonly ec = inject(EcService);
+  private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
   private capSub = this.ec.caps$.subscribe((caps) => {
     this.caps = caps;
@@ -98,11 +99,11 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
   }
 
   async setBacklight() {
-    this.message = "";
+    this.statusBar.clear();
     try {
       await this.ec.setKeyboardBacklight(this.brightness);
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
@@ -119,7 +120,7 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
   }
 
   async applyRgb() {
-    this.message = "";
+    this.statusBar.clear();
     this.stopCycle();
     try {
       if (this.rgbMode === "cycle") {
@@ -136,7 +137,7 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
         })
       );
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
@@ -160,7 +161,7 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
     try {
       this.remap = JSON.parse(await this.ec.remapJson(hardReset)) as ConfigFileJson;
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
@@ -168,12 +169,12 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
     if (!this.remap) {
       return;
     }
-    this.message = "";
+    this.statusBar.clear();
     try {
       await this.ec.setRemap(JSON.stringify(this.remap));
-      this.message = "Remap saved.";
+      this.statusBar.info("Remap saved.");
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 
@@ -182,7 +183,7 @@ export class KeyboardPageComponent implements OnInit, OnDestroy {
       await this.ec.resetRemap();
       await this.loadRemap(true);
     } catch (err) {
-      this.message = String(err);
+      this.statusBar.error(String(err));
     }
   }
 }
