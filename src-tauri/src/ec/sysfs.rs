@@ -63,9 +63,12 @@ pub fn fans() -> Vec<FanReading> {
                         .parse::<u8>()
                         .unwrap_or(1);
                     let rpm = read_trim(entry.path()).and_then(|v| v.parse().ok());
+                    let target_rpm = read_trim(dir.join(format!("fan{index}_target")))
+                        .and_then(|v| v.parse().ok());
                     out.push(FanReading {
                         index: index.saturating_sub(1),
                         rpm,
+                        target_rpm,
                         status: "ok".into(),
                         ..Default::default()
                     });

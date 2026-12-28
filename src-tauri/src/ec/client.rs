@@ -577,7 +577,6 @@ impl EcClient {
     fn fans_native(&self) -> Vec<FanReading> {
         let raw = self.memmap(EC_MEMMAP_FAN, 8).unwrap_or_default();
         let auto_ver = self.highest_version(EC_CMD_THERMAL_AUTO_FAN_CTRL, 2);
-        let duty_ver = self.highest_version(EC_CMD_PWM_GET_FAN_DUTY, 0);
         (0..EC_FAN_SPEED_ENTRIES)
             .filter_map(|idx| {
                 let off = idx * 2;
@@ -595,22 +594,15 @@ impl EcClient {
                 } else {
                     "spinning"
                 };
-                let auto = auto_ver.and_then(|ver| {
-                    if ver >= 2 {
-                        self.fan_is_auto(idx as u8).ok()
-                    } else if ver >= 1 {
-                        self.fan_is_auto_v1(idx as u8).ok()
-                    } else {
-                        None
-                    }
-                });
-                let target_rpm = self.fan_target_rpm(idx as u8).ok();
-                let duty = duty_ver.and_then(|_| self.fan_duty(idx as u8).ok());
-                let mode = if auto == Some(true) || target_rpm.is_some() {
-                    "RPM"
+                // AUTO_FAN v1 enables thermal control; only v2 can read it.
+                let auto = if auto_ver == Some(2) {
+                    self.fan_is_auto(idx as u8).ok()
                 } else {
-                    "duty"
+                    None
                 };
+                let target_rpm = self.fan_target_rpm(idx as u8).ok();
+                let duty = self.fan_duty(idx as u8).ok();
+                let mode = if target_rpm.is_some() { "RPM" } else { "duty" };
                 Some(FanReading {
                     index: idx as u8,
                     rpm: Some(rpm),
@@ -626,13 +618,26 @@ impl EcClient {
 
     fn fan_duty(&self, idx: u8) -> Result<u8, String> {
         let params = EcParamsGetFanDuty { fan_idx: idx };
-        let bytes = self.cmd(
+        if let Ok(bytes) = self.cmd(
             0,
             EC_CMD_PWM_GET_FAN_DUTY,
             as_bytes(&params),
             std::mem::size_of::<EcResponseGetFanDuty>(),
+        ) {
+            return Ok(from_bytes::<EcResponseGetFanDuty>(&bytes)?.percent.min(100) as u8);
+        }
+        let params = EcParamsPwmGetDuty {
+            pwm_type: EC_PWM_TYPE_GENERIC,
+            index: fan_pwm_index(idx),
+        };
+        let bytes = self.cmd(
+            0,
+            EC_CMD_PWM_GET_DUTY,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponsePwmGetDuty>(),
         )?;
-        Ok(from_bytes::<EcResponseGetFanDuty>(&bytes)?.percent.min(100) as u8)
+        let duty = from_bytes::<EcResponsePwmGetDuty>(&bytes)?.duty as u32;
+        Ok(((duty * 100 + EC_PWM_MAX_DUTY / 2) / EC_PWM_MAX_DUTY).min(100) as u8)
     }
 
     fn fan_is_auto(&self, idx: u8) -> Result<bool, String> {
@@ -642,12 +647,6 @@ impl EcClient {
             set_auto: 0,
         };
         let bytes = self.cmd(2, EC_CMD_THERMAL_AUTO_FAN_CTRL, as_bytes(&params), 1)?;
-        Ok(bytes.first().copied().unwrap_or(0) != 0)
-    }
-
-    fn fan_is_auto_v1(&self, idx: u8) -> Result<bool, String> {
-        let params = EcParamsAutoFanV1 { fan_idx: idx };
-        let bytes = self.cmd(1, EC_CMD_THERMAL_AUTO_FAN_CTRL, as_bytes(&params), 1)?;
         Ok(bytes.first().copied().unwrap_or(0) != 0)
     }
 
@@ -1434,6 +1433,47 @@ impl EcClient {
             charge: self.charge_control(),
         }
     }
+}
+
+fn fan_pwm_index(fan_idx: u8) -> u8 {
+    // Brya baseboards place the fan on PWM channel 4, after the LEDs and
+    // keyboard backlight. Other boards usually map fan N to generic PWM N.
+    const BRYA_BOARDS: &[&str] = &[
+        "agah",
+        "anahera",
+        "anahera4es",
+        "banshee",
+        "brya0",
+        "crota",
+        "dochi",
+        "felwinter",
+        "gimble",
+        "gimble4es",
+        "kano",
+        "marasov",
+        "mithrax",
+        "omnigul",
+        "osiris",
+        "primus",
+        "redrix",
+        "redrix4es",
+        "skolas",
+        "skolas4es",
+        "taeko",
+        "taeko4es",
+        "taniks",
+        "vell",
+        "volmar",
+        "xol",
+        "zydron",
+    ];
+    if fan_idx == 0 {
+        let board = board_name().to_ascii_lowercase();
+        if BRYA_BOARDS.iter().any(|name| *name == board) {
+            return 4;
+        }
+    }
+    fan_idx
 }
 
 fn pd_max_power_mw(info: &EcResponseUsbPdPowerInfo) -> u32 {

@@ -14,6 +14,7 @@ pub const EC_CMD_PWM_GET_FAN_TARGET_RPM: u16 = 0x0020;
 pub const EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT: u16 = 0x0022;
 pub const EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT: u16 = 0x0023;
 pub const EC_CMD_PWM_SET_FAN_DUTY: u16 = 0x0024;
+pub const EC_CMD_PWM_GET_DUTY: u16 = 0x0026;
 pub const EC_CMD_PWM_GET_FAN_DUTY: u16 = 0x0027;
 pub const EC_CMD_LIGHTBAR_CMD: u16 = 0x0028;
 pub const EC_CMD_LED_CONTROL: u16 = 0x0029;
@@ -94,6 +95,8 @@ pub const EC_CHARGE_CONTROL_CMD_GET: u8 = 1;
 pub const CHARGE_STATE_CMD_GET_STATE: u8 = 0;
 pub const EC_AUTO_FAN_CONTROL_CMD_SET: u8 = 0;
 pub const EC_AUTO_FAN_CONTROL_CMD_GET: u8 = 1;
+pub const EC_PWM_TYPE_GENERIC: u8 = 0;
+pub const EC_PWM_MAX_DUTY: u32 = 0xffff;
 
 pub const EC_LED_COLOR_COUNT: usize = 6;
 pub const EC_LED_FLAG_QUERY: u8 = 1;
@@ -113,6 +116,7 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT,
     EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT,
     EC_CMD_PWM_SET_FAN_DUTY,
+    EC_CMD_PWM_GET_DUTY,
     EC_CMD_PWM_GET_FAN_DUTY,
     EC_CMD_LIGHTBAR_CMD,
     EC_CMD_LED_CONTROL,
@@ -255,6 +259,19 @@ pub struct EcResponseGetFanRpm {
 #[derive(Clone, Copy, Default)]
 pub struct EcResponseGetFanDuty {
     pub percent: u32,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcParamsPwmGetDuty {
+    pub pwm_type: u8,
+    pub index: u8,
+}
+
+#[repr(C, packed)]
+#[derive(Clone, Copy, Default)]
+pub struct EcResponsePwmGetDuty {
+    pub duty: u16,
 }
 
 #[repr(C, packed)]
