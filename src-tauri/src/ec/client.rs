@@ -1165,12 +1165,7 @@ impl EcClient {
             {
                 continue;
             }
-            let mw = if info.max_power > 0 {
-                info.max_power
-            } else {
-                u32::from(info.meas.voltage_max) * u32::from(info.meas.current_max) / 1000
-            };
-            best_mw = best_mw.max(mw);
+            best_mw = best_mw.max(pd_max_power_mw(&info));
         }
         let watts = best_mw / 1000;
         if watts == 0 {
@@ -1229,7 +1224,7 @@ impl EcClient {
                     if let Ok(info) = from_bytes::<EcResponseUsbPdPowerInfo>(&bytes) {
                         status.voltage_mv = info.meas.voltage_now;
                         status.current_ma = info.meas.current_lim;
-                        status.max_power_mw = info.max_power;
+                        status.max_power_mw = pd_max_power_mw(&info);
                     }
                 }
                 status
@@ -1438,6 +1433,15 @@ impl EcClient {
             battery: self.battery(),
             charge: self.charge_control(),
         }
+    }
+}
+
+fn pd_max_power_mw(info: &EcResponseUsbPdPowerInfo) -> u32 {
+    // USB_PD_POWER_INFO reports max_power in microwatts: mV * mA.
+    if info.max_power > 0 {
+        info.max_power / 1000
+    } else {
+        u32::from(info.meas.voltage_max) * u32::from(info.meas.current_max) / 1000
     }
 }
 
