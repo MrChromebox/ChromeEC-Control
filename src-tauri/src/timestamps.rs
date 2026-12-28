@@ -188,6 +188,14 @@ fn timestamp_name(id: u32) -> Option<&'static str> {
         1205 => "hypervisor pstore init start",
         1206 => "hypervisor pstore init complete",
         1207 => "hypervisor OS VMM start",
+        1300 => "EDK2 start",
+        1301 => "EDK2 finished building HOBs",
+        1302 => "EDK2 jumping to DXE core",
+        1303 => "EDK2 start of BDS",
+        1304 => "EDK2 boot timeout start",
+        1305 => "EDK2 boot timeout end",
+        1306 => "EDK2 ready to boot",
+        1307 => "EDK2 finished boot services",
         _ => return None,
     })
 }
@@ -202,5 +210,13 @@ mod tests {
         let filled = fill_line(line);
         assert!(filled.contains("calling FspMemoryInit"));
         assert!(filled.contains("1,234"));
+    }
+
+    #[test]
+    fn fills_unknown_edk2_timestamp() {
+        let line = "1300:<unknown>                                         2,345";
+        let filled = fill_line(line);
+        assert!(filled.contains("EDK2 start"));
+        assert!(filled.contains("2,345"));
     }
 }
