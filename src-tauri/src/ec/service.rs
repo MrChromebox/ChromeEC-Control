@@ -100,9 +100,15 @@ impl EcService {
     }
 
     pub fn capabilities(&self) -> Capabilities {
-        let connected = self.caps.lock().unwrap().connected;
-        if !connected {
+        let snapshot = self.caps.lock().unwrap().clone();
+        if !snapshot.connected {
             self.reconnect();
+        } else if identity_incomplete(&snapshot) {
+            if let Some(client) = self.client.lock().unwrap().as_ref() {
+                let mut caps = snapshot;
+                client.fill_identity(&mut caps);
+                *self.caps.lock().unwrap() = caps;
+            }
         }
         self.caps.lock().unwrap().clone()
     }
@@ -233,6 +239,11 @@ impl EcService {
             }
         }
     }
+}
+
+fn identity_incomplete(caps: &Capabilities) -> bool {
+    caps.connected
+        && ((caps.version_ro.is_empty() && caps.version_rw.is_empty()) || caps.chip.is_empty())
 }
 
 fn fan_mode_from_store() -> FanMode {

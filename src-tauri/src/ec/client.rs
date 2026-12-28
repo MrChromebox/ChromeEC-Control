@@ -308,48 +308,21 @@ impl EcClient {
 
         match &self.transport {
             _ if self.is_native() => {
-                if let Ok(bytes) = self.cmd(
-                    0,
-                    EC_CMD_GET_VERSION,
-                    &[],
-                    std::mem::size_of::<EcResponseGetVersion>(),
-                ) {
-                    if let Ok(ver) = from_bytes::<EcResponseGetVersion>(&bytes) {
-                        caps.version_ro = c_string(&ver.version_string_ro);
-                        caps.version_rw = c_string(&ver.version_string_rw);
-                        caps.current_image = match ver.current_image {
-                            1 => "RO".into(),
-                            2 => "RW".into(),
-                            other => format!("image {other}"),
-                        };
-                    }
-                }
-                if let Ok(bytes) = self.cmd(
-                    0,
-                    EC_CMD_GET_CHIP_INFO,
-                    &[],
-                    std::mem::size_of::<EcResponseChipInfo>(),
-                ) {
-                    if let Ok(chip) = from_bytes::<EcResponseChipInfo>(&bytes) {
-                        caps.chip = format!(
-                            "{} {} {}",
-                            c_string(&chip.vendor),
-                            c_string(&chip.name),
-                            c_string(&chip.revision)
-                        );
-                    }
-                }
+                self.fill_identity(&mut caps);
                 // GET_FEATURES is the first check. A clear bit, or firmware
                 // that has no feature bitmap, still counts as supported when
                 // the host command itself is present.
                 let features = self.get_features();
                 caps.fans = self.feature_or(features, EC_FEATURE_PWM_FAN, || self.fan_supported());
-                caps.keyboard = self.feature_or(features, EC_FEATURE_KEYB, || self.keyboard_supported());
+                caps.keyboard =
+                    self.feature_or(features, EC_FEATURE_KEYB, || self.keyboard_supported());
                 caps.keyboard_backlight =
                     self.feature_or(features, EC_FEATURE_PWM_KEYB, || self.backlight_supported());
                 caps.lightbar = self.feature_or(features, EC_FEATURE_LIGHTBAR, || {
                     self.command_supported(EC_CMD_LIGHTBAR_CMD)
-                        || self.cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_VERSION], 8).is_ok()
+                        || self
+                            .cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_VERSION], 8)
+                            .is_ok()
                         || self
                             .cmd(0, EC_CMD_LIGHTBAR_CMD, &[LIGHTBAR_CMD_GET_BRIGHTNESS], 1)
                             .is_ok()
@@ -397,6 +370,12 @@ impl EcClient {
                 if let Some(ver) = self.highest_version(EC_CMD_CHARGE_CONTROL, 3) {
                     caps.charge_control = ver >= 1;
                     caps.charge_control_version = ver as u8;
+                } else if self.charge_control_get_ok(2) {
+                    caps.charge_control = true;
+                    caps.charge_control_version = 2;
+                } else if self.charge_control_get_ok(1) {
+                    caps.charge_control = true;
+                    caps.charge_control_version = 1;
                 }
                 if let Some(ver) = self.highest_version(EC_CMD_CHARGE_CURRENT_LIMIT, 1) {
                     caps.charge_current_limit = true;
@@ -467,6 +446,52 @@ impl EcClient {
             caps.keyboard = true;
         }
         caps
+    }
+
+    pub fn fill_identity(&self, caps: &mut Capabilities) {
+        for _ in 0..3 {
+            if let Ok(bytes) = self.cmd(
+                0,
+                EC_CMD_GET_VERSION,
+                &[],
+                std::mem::size_of::<EcResponseGetVersion>(),
+            ) {
+                if let Ok(ver) = from_bytes::<EcResponseGetVersion>(&bytes) {
+                    caps.version_ro = c_string(&ver.version_string_ro);
+                    caps.version_rw = c_string(&ver.version_string_rw);
+                    caps.current_image = match ver.current_image {
+                        1 => "RO".into(),
+                        2 => "RW".into(),
+                        other => format!("image {other}"),
+                    };
+                    if !caps.version_ro.is_empty() || !caps.version_rw.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
+        for _ in 0..3 {
+            if let Ok(bytes) = self.cmd(
+                0,
+                EC_CMD_GET_CHIP_INFO,
+                &[],
+                std::mem::size_of::<EcResponseChipInfo>(),
+            ) {
+                if let Ok(chip) = from_bytes::<EcResponseChipInfo>(&bytes) {
+                    caps.chip = format!(
+                        "{} {} {}",
+                        c_string(&chip.vendor),
+                        c_string(&chip.name),
+                        c_string(&chip.revision)
+                    )
+                    .trim()
+                    .to_string();
+                    if !caps.chip.is_empty() {
+                        break;
+                    }
+                }
+            }
+        }
     }
 
     fn get_features(&self) -> Option<[u32; 2]> {
@@ -1021,8 +1046,29 @@ impl EcClient {
         }
     }
 
+    fn charge_control_get_ok(&self, version: u32) -> bool {
+        let params = EcParamsChargeControl {
+            cmd: EC_CHARGE_CONTROL_CMD_GET,
+            ..Default::default()
+        };
+        self.cmd(
+            version,
+            EC_CMD_CHARGE_CONTROL,
+            as_bytes(&params),
+            std::mem::size_of::<EcResponseChargeControl>(),
+        )
+        .is_ok()
+    }
+
     fn charge_native(&self) -> ChargeControl {
-        let Some(version) = self.highest_version(EC_CMD_CHARGE_CONTROL, 3) else {
+        let version = self.highest_version(EC_CMD_CHARGE_CONTROL, 3).or_else(|| {
+            // Older firmware still answers CHARGE_CONTROL even when
+            // GET_CMD_VERSIONS fails during a busy probe.
+            [2, 1]
+                .into_iter()
+                .find(|candidate| self.charge_control_get_ok(*candidate))
+        });
+        let Some(version) = version else {
             return ChargeControl::default();
         };
         if version < 2 {
@@ -1235,7 +1281,11 @@ impl EcClient {
             }
         }
         if status.present && status.state.is_empty() {
-            status.state = if status.ac { "idle".into() } else { "discharging".into() };
+            status.state = if status.ac {
+                "idle".into()
+            } else {
+                "discharging".into()
+            };
         }
         self.fill_battery_identity(&mut status);
         if let Some(display) = self.display_soc() {
@@ -1411,12 +1461,8 @@ impl EcClient {
                 1 => std::mem::size_of::<EcResponseBatteryStaticV1>(),
                 _ => std::mem::size_of::<EcResponseBatteryStatic>(),
             };
-            if let Ok(bytes) = self.cmd(
-                version,
-                EC_CMD_BATTERY_GET_STATIC,
-                as_bytes(&params),
-                size,
-            ) {
+            if let Ok(bytes) = self.cmd(version, EC_CMD_BATTERY_GET_STATIC, as_bytes(&params), size)
+            {
                 return parse_battery_static(version, &bytes);
             }
         }
@@ -1426,12 +1472,8 @@ impl EcClient {
                 1 => std::mem::size_of::<EcResponseBatteryStaticV1>(),
                 _ => std::mem::size_of::<EcResponseBatteryStatic>(),
             };
-            if let Ok(bytes) = self.cmd(
-                version,
-                EC_CMD_BATTERY_GET_STATIC,
-                as_bytes(&params),
-                size,
-            ) {
+            if let Ok(bytes) = self.cmd(version, EC_CMD_BATTERY_GET_STATIC, as_bytes(&params), size)
+            {
                 if let Some(info) = parse_battery_static(version, &bytes) {
                     return Some(info);
                 }
@@ -1548,8 +1590,7 @@ impl EcClient {
     }
 
     fn port_is_sinking(info: &EcResponseUsbPdPowerInfo) -> bool {
-        info.role == USB_PD_PORT_POWER_SINK
-            || info.role == USB_PD_PORT_POWER_SINK_NOT_CHARGING
+        info.role == USB_PD_PORT_POWER_SINK || info.role == USB_PD_PORT_POWER_SINK_NOT_CHARGING
     }
 
     fn memmap_i32(&self, offset: u8) -> Option<i32> {
@@ -1603,12 +1644,8 @@ impl EcClient {
             } else {
                 std::mem::size_of::<EcResponseUsbPdControlV1>()
             };
-            let Ok(bytes) = self.cmd(
-                version,
-                EC_CMD_USB_PD_CONTROL,
-                as_bytes(&params),
-                insize,
-            ) else {
+            let Ok(bytes) = self.cmd(version, EC_CMD_USB_PD_CONTROL, as_bytes(&params), insize)
+            else {
                 return false;
             };
             let Ok(resp) = from_bytes::<EcResponseUsbPdControlV1>(&bytes) else {
@@ -1675,9 +1712,7 @@ impl EcClient {
                         if status.power_role.is_empty() {
                             status.power_role = pd_power_role_name(info.role);
                         }
-                        if !status.connected
-                            && info.role != USB_PD_PORT_POWER_DISCONNECTED
-                        {
+                        if !status.connected && info.role != USB_PD_PORT_POWER_DISCONNECTED {
                             status.connected = true;
                         }
                     }
@@ -1738,9 +1773,7 @@ impl EcClient {
                             as_bytes(&params),
                             EC_MAX_RESPONSE_SIZE,
                         )
-                        .or_else(|_| {
-                            self.cmd(0, EC_CMD_CONSOLE_READ, &[], EC_MAX_RESPONSE_SIZE)
-                        })?;
+                        .or_else(|_| self.cmd(0, EC_CMD_CONSOLE_READ, &[], EC_MAX_RESPONSE_SIZE))?;
                     let text = c_string(&chunk);
                     if text.is_empty() {
                         break;
@@ -1876,14 +1909,14 @@ impl EcClient {
     pub fn set_power_led(&self, on: bool) -> Result<(), String> {
         match &self.transport {
             _ if self.is_native() => {
-                let (led_id, range) = if let Some(range) = self.led_brightness_range(EC_LED_ID_POWER)
-                {
-                    (EC_LED_ID_POWER, range)
-                } else if let Some(range) = self.led_brightness_range(EC_LED_ID_BATTERY) {
-                    (EC_LED_ID_BATTERY, range)
-                } else {
-                    return Err("No controllable LED".into());
-                };
+                let (led_id, range) =
+                    if let Some(range) = self.led_brightness_range(EC_LED_ID_POWER) {
+                        (EC_LED_ID_POWER, range)
+                    } else if let Some(range) = self.led_brightness_range(EC_LED_ID_BATTERY) {
+                        (EC_LED_ID_BATTERY, range)
+                    } else {
+                        return Err("No controllable LED".into());
+                    };
                 let brightness = if on {
                     Self::led_on_brightness(range)
                 } else {
@@ -1900,12 +1933,9 @@ impl EcClient {
                 self.cmd(1, EC_CMD_LED_CONTROL, as_bytes(&params), EC_LED_COLOR_COUNT)?;
                 Ok(())
             }
-            Transport::Ectool => execute::run_ectool(&[
-                "led",
-                "power",
-                if on { "auto" } else { "off" },
-            ])
-            .map(|_| ()),
+            Transport::Ectool => {
+                execute::run_ectool(&["led", "power", if on { "auto" } else { "off" }]).map(|_| ())
+            }
             _ => unreachable!("native transport is handled above"),
         }
     }

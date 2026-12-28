@@ -72,7 +72,12 @@ export class EcService {
     try {
       const status = await invoke<StatusSnapshot>("get_status");
       this.zone.run(() => this.status$.next(status));
-      if (!this.caps$.value.connected) {
+      const caps = this.caps$.value;
+      if (
+        !caps.connected ||
+        (!caps.version_ro && !caps.version_rw) ||
+        !caps.chip
+      ) {
         await this.refreshCaps();
       }
       return status;
