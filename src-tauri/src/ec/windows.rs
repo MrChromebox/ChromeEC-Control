@@ -1,5 +1,7 @@
 use super::proto::{self, EcParamsReadMemmap};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::thread;
+use std::time::Duration;
 use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
     CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -14,6 +16,8 @@ const CROSEC_CMD_HEADER: usize = 20;
 // Protocol 3 packets are 256 bytes including an 8-byte header, so the
 // CrosEC driver rejects ioctl buffers larger than 20 + 248.
 const CROSEC_CMD_MAX: usize = 0xF8;
+const CROSEC_IOCTL_LEN: usize = CROSEC_CMD_HEADER + CROSEC_CMD_MAX;
+const COMMAND_RETRIES: usize = 5;
 
 const fn ctl_code(device_type: u32, function: u32, method: u32, access: u32) -> u32 {
     (device_type << 16) | (access << 14) | (function << 2) | method
@@ -75,14 +79,36 @@ impl WindowsEc {
             return Err("EC command payload is too large".into());
         }
 
-        // CoolStar crosecbus rejects buffers larger than the protocol
-        // window. Size the ioctl exactly like ectool: header + payload.
-        let payload = out.len().max(insize);
-        let mut buf = vec![0u8; CROSEC_CMD_HEADER + payload];
+        let mut last_error = String::from("EC command failed");
+        for attempt in 0..COMMAND_RETRIES {
+            match self.command_once(version, command, out, insize) {
+                Ok(bytes) => return Ok(bytes),
+                Err(err) => {
+                    last_error = err;
+                    if attempt + 1 == COMMAND_RETRIES || !transient_ioctl_error(&last_error) {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(2));
+                }
+            }
+        }
+        Err(last_error)
+    }
+
+    fn command_once(
+        &self,
+        version: u32,
+        command: u16,
+        out: &[u8],
+        insize: usize,
+    ) -> Result<Vec<u8>, String> {
+        // Framework and ectool offer the full protocol window so the driver
+        // can return the EC payload even when the caller only needs a prefix.
+        let mut buf = vec![0u8; CROSEC_IOCTL_LEN];
         buf[0..4].copy_from_slice(&version.to_le_bytes());
         buf[4..8].copy_from_slice(&(command as u32).to_le_bytes());
         buf[8..12].copy_from_slice(&(out.len() as u32).to_le_bytes());
-        buf[12..16].copy_from_slice(&(insize as u32).to_le_bytes());
+        buf[12..16].copy_from_slice(&(CROSEC_CMD_MAX as u32).to_le_bytes());
         buf[16..20].copy_from_slice(&0xffu32.to_le_bytes());
         buf[CROSEC_CMD_HEADER..CROSEC_CMD_HEADER + out.len()].copy_from_slice(out);
 
@@ -112,11 +138,11 @@ impl WindowsEc {
             ));
         }
         let available = if returned as usize > CROSEC_CMD_HEADER {
-            (returned as usize - CROSEC_CMD_HEADER).min(payload)
+            (returned as usize - CROSEC_CMD_HEADER).min(CROSEC_CMD_MAX)
         } else {
-            insize.min(payload)
+            insize.min(CROSEC_CMD_MAX)
         };
-        Ok(buf[CROSEC_CMD_HEADER..CROSEC_CMD_HEADER + available.max(insize).min(payload)].to_vec())
+        Ok(buf[CROSEC_CMD_HEADER..CROSEC_CMD_HEADER + available].to_vec())
     }
 
     pub fn read_memmap(&self, offset: u8, size: u8) -> Result<Vec<u8>, String> {
@@ -155,6 +181,19 @@ impl WindowsEc {
     }
 }
 
+fn transient_ioctl_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    lower.contains("retry")
+        || lower.contains("busy")
+        || lower.contains("timeout")
+        || lower.contains("more data")
+        || lower.contains("os error 170")
+        || lower.contains("os error 21")
+        || lower.contains("os error 234")
+        || lower.contains("os error 1460")
+        || lower.contains("os error 1237")
+}
+
 fn open_device(path: &str) -> Result<OwnedHandle, String> {
     let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
     let handle = unsafe {
@@ -189,6 +228,6 @@ mod tests {
 
     #[test]
     fn ioctl_buffer_fits_protocol_v3_window() {
-        assert_eq!(CROSEC_CMD_HEADER + CROSEC_CMD_MAX, 268);
+        assert_eq!(CROSEC_IOCTL_LEN, 268);
     }
 }
