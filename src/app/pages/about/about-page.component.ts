@@ -1,0 +1,41 @@
+import { ChangeDetectorRef, Component, OnInit, inject } from "@angular/core";
+import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
+import { StatusBarService } from "../../services/status-bar.service";
+
+const FALLBACK_VERSION = "4.0.0";
+
+@Component({
+  selector: "app-about-page",
+  templateUrl: "./about-page.component.html",
+  styleUrl: "./about-page.component.scss",
+})
+export class AboutPageComponent implements OnInit {
+  readonly name = "Chrultrabook Tools";
+  readonly releasesUrl = "https://github.com/MrChromebox/Chrultrabook-Tools/releases";
+  readonly issuesUrl = "https://github.com/MrChromebox/Chrultrabook-Tools/issues";
+  readonly forumsUrl = "https://forum.chrultrabook.com/";
+  version = FALLBACK_VERSION;
+
+  private readonly statusBar = inject(StatusBarService);
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  async ngOnInit() {
+    try {
+      this.version = (await getVersion()) || FALLBACK_VERSION;
+    } catch {
+      this.version = FALLBACK_VERSION;
+    }
+    this.cdr.detectChanges();
+  }
+
+  async open(event: Event, url: string) {
+    event.preventDefault();
+    this.statusBar.clear();
+    try {
+      await invoke("open_url", { url });
+    } catch {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+}

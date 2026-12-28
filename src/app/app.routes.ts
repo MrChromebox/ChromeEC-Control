@@ -8,6 +8,7 @@ import { KeyboardPageComponent } from "./pages/keyboard/keyboard-page.component"
 import { UsbcComponent } from "./pages/usbc/usbc.component";
 import { DiagnosticsPageComponent } from "./pages/diagnostics/diagnostics-page.component";
 import { SettingsPageComponent } from "./pages/settings/settings-page.component";
+import { AboutPageComponent } from "./pages/about/about-page.component";
 
 export const routes: Routes = [
   {
@@ -22,6 +23,7 @@ export const routes: Routes = [
       { path: "usbc", component: UsbcComponent },
       { path: "diagnostics", component: DiagnosticsPageComponent },
       { path: "settings", component: SettingsPageComponent },
+      { path: "about", component: AboutPageComponent },
     ],
   },
 ];

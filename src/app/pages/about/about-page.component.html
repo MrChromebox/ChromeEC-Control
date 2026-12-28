@@ -1,0 +1,25 @@
+<div class="page-body">
+  <section>
+    <h2>{{ name }}</h2>
+    <dl>
+      <div><dt>Version</dt><dd>{{ version }}</dd></div>
+    </dl>
+  </section>
+  <section>
+    <h2>Links</h2>
+    <dl>
+      <div>
+        <dt>Releases</dt>
+        <dd><a [href]="releasesUrl" (click)="open($event, releasesUrl)">{{ releasesUrl }}</a></dd>
+      </div>
+      <div>
+        <dt>Report an issue</dt>
+        <dd><a [href]="issuesUrl" (click)="open($event, issuesUrl)">{{ issuesUrl }}</a></dd>
+      </div>
+      <div>
+        <dt>General Help</dt>
+        <dd><a [href]="forumsUrl" (click)="open($event, forumsUrl)">{{ forumsUrl }}</a></dd>
+      </div>
+    </dl>
+  </section>
+</div>

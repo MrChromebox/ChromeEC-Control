@@ -19,6 +19,7 @@
     }
     <a routerLink="/diagnostics" routerLinkActive="active">Diagnostics</a>
     <a routerLink="/settings" routerLinkActive="active">Settings</a>
+    <a routerLink="/about" routerLinkActive="active">About</a>
     <div class="status" [class.bad]="!caps?.connected">
       {{ caps?.connected ? (caps!.board || "EC connected") : "EC offline" }}
     </div>

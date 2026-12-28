@@ -1,0 +1,28 @@
+dl {
+  margin: 0;
+}
+
+dl > div {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1px;
+  padding: 3px 0 7px;
+}
+
+dt {
+  color: #b8b8bc;
+  font-size: 0.85rem;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+section + section {
+  margin-top: 16px;
+}
+
+a {
+  color: #9ecbff;
+}

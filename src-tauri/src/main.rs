@@ -19,6 +19,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_shell::ShellExt;
 
 struct AppState {
     ec: Arc<EcService>,
@@ -152,6 +153,22 @@ fn set_charge_current(state: State<AppState>, milliamps: u32) -> Result<(), Stri
 #[tauri::command]
 fn get_saved_charge_current() -> Option<u32> {
     store::saved_charge_current()
+}
+
+#[tauri::command]
+fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    const ALLOWED: [&str; 3] = [
+        "https://github.com/MrChromebox/Chrultrabook-Tools/releases",
+        "https://github.com/MrChromebox/Chrultrabook-Tools/issues",
+        "https://forum.chrultrabook.com/",
+    ];
+    if !ALLOWED.contains(&url.as_str()) {
+        return Err("URL is not allowed".into());
+    }
+    #[allow(deprecated)]
+    app.shell()
+        .open(url, None)
+        .map_err(|err| format!("Unable to open link: {err}"))
 }
 
 #[tauri::command(async)]
@@ -538,6 +555,7 @@ fn main() {
             clear_charge_limits,
             set_charge_current,
             get_saved_charge_current,
+            open_url,
             get_usb_ports,
             get_cbi,
             get_tablet_mode,
