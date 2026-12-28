@@ -95,6 +95,37 @@ button.active {
   min-height: 2px;
 }
 
+.rpm-graph {
+  margin-top: 12px;
+}
+
+.rpm-graph-meta {
+  display: flex;
+  justify-content: space-between;
+  color: #b8b8bc;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
+}
+
+.rpm-graph svg {
+  display: block;
+  width: 100%;
+  height: 120px;
+  background: #1a1a1c;
+  border-radius: 6px;
+}
+
+.rpm-graph polyline {
+  fill: none;
+  stroke: #6aa84f;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.rpm-graph polyline:nth-child(2) {
+  stroke: #6a9fd8;
+}
+
 .error {
   color: #e08585;
 }

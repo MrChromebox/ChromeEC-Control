@@ -18,6 +18,24 @@
           </dl>
         </div>
       }
+      @if (rpmHistory.length) {
+        <div class="rpm-graph">
+          <div class="rpm-graph-meta">
+            <span>Actual RPM</span>
+            <span>0–{{ graphMax() }}</span>
+          </div>
+          <svg
+            [attr.viewBox]="'0 0 ' + graphWidth + ' ' + graphHeight"
+            preserveAspectRatio="none"
+            role="img"
+            aria-label="Actual fan RPM over the last minute"
+          >
+            @for (series of rpmHistory; track series.index) {
+              <polyline [attr.points]="graphLine(series.samples)" />
+            }
+          </svg>
+        </div>
+      }
     }
   </div>
   <div class="block">
