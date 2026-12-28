@@ -33,6 +33,21 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
     return `${(tenths / 10).toFixed(1)}%`;
   }
 
+  healthText(): string {
+    const full = this.status?.battery?.full_charge_mah;
+    const design = this.status?.battery?.design_capacity_mah;
+    if (
+      full === null ||
+      full === undefined ||
+      design === null ||
+      design === undefined ||
+      design <= 0
+    ) {
+      return "—";
+    }
+    return `${Math.round((full / design) * 100)}%`;
+  }
+
   mahText(value: number | null | undefined): string {
     return value === null || value === undefined ? "—" : `${value} mAh`;
   }

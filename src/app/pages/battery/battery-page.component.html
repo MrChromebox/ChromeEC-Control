@@ -9,6 +9,7 @@
       @if (status?.battery?.display_soc !== null && status?.battery?.display_soc !== undefined) {
         <div><dt>Display SoC</dt><dd>{{ displaySocText() }}</dd></div>
       }
+      <div><dt>Health</dt><dd>{{ healthText() }}</dd></div>
       <div><dt>State</dt><dd>{{ status?.battery?.state || "—" }}</dd></div>
       <div><dt>Voltage</dt><dd>{{ status?.battery?.voltage_mv ?? "—" }} mV</dd></div>
       <div><dt>Current</dt><dd>{{ status?.battery?.current_ma ?? "—" }} mA</dd></div>
