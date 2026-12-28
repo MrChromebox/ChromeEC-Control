@@ -45,6 +45,8 @@ pub struct BatteryStatus {
     pub current_ma: Option<i32>,
     pub charger_current_ma: Option<i32>,
     pub adapter_watts: Option<u8>,
+    /// Measured input voltage from the active charge port, in mV.
+    pub adapter_voltage_mv: Option<u16>,
     pub remaining_mah: Option<i32>,
     pub full_charge_mah: Option<i32>,
     pub design_capacity_mah: Option<i32>,
@@ -372,6 +374,8 @@ impl EcClient {
                 caps.charger = self.feature_or(features, EC_FEATURE_CHARGER, || {
                     self.command_supported(EC_CMD_POWER_INFO)
                         || self.command_supported(EC_CMD_CHARGE_STATE)
+                        || self.command_supported(EC_CMD_USB_PD_POWER_INFO)
+                        || self.command_supported(EC_CMD_CHARGE_PORT_COUNT)
                         || self.charge_state_ok()
                 });
                 caps.battery = self.feature_or(features, EC_FEATURE_BATTERY, || {
@@ -563,6 +567,16 @@ impl EcClient {
             .ok()
             .and_then(|bytes| bytes.first().copied())
             .unwrap_or(0)
+    }
+
+    /// Charge-manager port count includes dedicated barrel-jack ports.
+    /// USB_PD_PORTS reports only the USB-C ports.
+    fn charge_port_count(&self) -> u8 {
+        self.cmd(0, EC_CMD_CHARGE_PORT_COUNT, &[], 1)
+            .ok()
+            .and_then(|bytes| bytes.first().copied())
+            .filter(|count| *count > 0)
+            .unwrap_or_else(|| self.pd_port_count())
     }
 
     pub fn temps(&self) -> Vec<TempReading> {
@@ -1195,6 +1209,9 @@ impl EcClient {
         if status.adapter_watts.is_none() {
             status.adapter_watts = self.adapter_watts_from_pd();
         }
+        if status.adapter_voltage_mv.is_none() {
+            status.adapter_voltage_mv = self.adapter_voltage_mv();
+        }
         if let Some(info) = self.power_info() {
             if info.ac_adapter_100pct > 0 {
                 status.adapter_watts = Some(info.ac_adapter_100pct);
@@ -1440,27 +1457,14 @@ impl EcClient {
     }
 
     fn adapter_watts_from_pd(&self) -> Option<u8> {
-        let ports = self.pd_port_count();
         let mut best_mw = 0u32;
-        for port in 0..ports {
-            let params = EcParamsUsbPdPowerInfo { port };
-            let Ok(bytes) = self.cmd(
-                0,
-                EC_CMD_USB_PD_POWER_INFO,
-                as_bytes(&params),
-                std::mem::size_of::<EcResponseUsbPdPowerInfo>(),
-            ) else {
-                continue;
-            };
-            let Ok(info) = from_bytes::<EcResponseUsbPdPowerInfo>(&bytes) else {
-                continue;
-            };
-            if info.role != USB_PD_PORT_POWER_SINK
-                && info.role != USB_PD_PORT_POWER_SINK_NOT_CHARGING
-            {
-                continue;
-            }
-            best_mw = best_mw.max(pd_max_power_mw(&info));
+        for port in 0..self.charge_port_count() {
+            best_mw = best_mw.max(self.charge_port_power_mw(port).unwrap_or(0));
+        }
+        if best_mw == 0 {
+            best_mw = self
+                .charge_port_power_mw(PD_POWER_CHARGING_PORT)
+                .unwrap_or(0);
         }
         let watts = best_mw / 1000;
         if watts == 0 {
@@ -1468,6 +1472,55 @@ impl EcClient {
         } else {
             Some(watts.min(u8::MAX as u32) as u8)
         }
+    }
+
+    fn adapter_voltage_mv(&self) -> Option<u16> {
+        if let Some(info) = self.charge_port_info(PD_POWER_CHARGING_PORT) {
+            if Self::port_is_sinking(&info) && info.meas.voltage_now > 0 {
+                return Some(info.meas.voltage_now);
+            }
+        }
+        let mut best = 0u16;
+        for port in 0..self.charge_port_count() {
+            if let Some(info) = self.charge_port_info(port) {
+                if Self::port_is_sinking(&info) {
+                    best = best.max(info.meas.voltage_now);
+                }
+            }
+        }
+        (best > 0).then_some(best)
+    }
+
+    fn charge_port_power_mw(&self, port: u8) -> Option<u32> {
+        let info = self.charge_port_info(port)?;
+        if !Self::port_is_sinking(&info) {
+            return None;
+        }
+        // Dedicated barrel-jack current and wattage come from a board/SKU
+        // table, not from the attached adapter. Only USB-C contracts are
+        // treated as a measured rating.
+        if info.chg_type == USB_CHG_TYPE_DEDICATED {
+            return None;
+        }
+        Some(pd_max_power_mw(&info))
+    }
+
+    fn charge_port_info(&self, port: u8) -> Option<EcResponseUsbPdPowerInfo> {
+        let params = EcParamsUsbPdPowerInfo { port };
+        let bytes = self
+            .cmd(
+                0,
+                EC_CMD_USB_PD_POWER_INFO,
+                as_bytes(&params),
+                std::mem::size_of::<EcResponseUsbPdPowerInfo>(),
+            )
+            .ok()?;
+        from_bytes::<EcResponseUsbPdPowerInfo>(&bytes).ok()
+    }
+
+    fn port_is_sinking(info: &EcResponseUsbPdPowerInfo) -> bool {
+        info.role == USB_PD_PORT_POWER_SINK
+            || info.role == USB_PD_PORT_POWER_SINK_NOT_CHARGING
     }
 
     fn memmap_i32(&self, offset: u8) -> Option<i32> {

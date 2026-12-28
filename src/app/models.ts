@@ -62,6 +62,7 @@ export interface BatteryStatus {
   current_ma: number | null;
   charger_current_ma: number | null;
   adapter_watts: number | null;
+  adapter_voltage_mv: number | null;
   remaining_mah: number | null;
   full_charge_mah: number | null;
   design_capacity_mah: number | null;

@@ -57,6 +57,7 @@ describe("OverviewComponent", () => {
         voltage_mv: 7800,
         current_ma: 0,
         adapter_watts: 45,
+        adapter_voltage_mv: 15000,
         remaining_mah: 3000,
         full_charge_mah: 5400,
         design_capacity_mah: 5600,

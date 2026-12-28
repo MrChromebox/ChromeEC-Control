@@ -7,6 +7,9 @@
   <dl>
     <div><dt>AC adapter</dt><dd>{{ status?.battery?.ac ? "connected" : "disconnected" }}</dd></div>
     <div><dt>Adapter rating</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
+    @if (status?.battery?.adapter_voltage_mv) {
+      <div><dt>Adapter voltage</dt><dd>{{ status!.battery.adapter_voltage_mv }} mV</dd></div>
+    }
     @if (batteryPresent) {
       <div><dt>Charger current</dt><dd>{{ status?.battery?.charger_current_ma ?? "—" }} mA</dd></div>
       <div><dt>Mode</dt><dd>{{ charge?.mode || "—" }}</dd></div>

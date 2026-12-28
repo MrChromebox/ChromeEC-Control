@@ -32,6 +32,7 @@ pub const EC_CMD_CHARGE_CURRENT_LIMIT: u16 = 0x00A1;
 pub const EC_CMD_GET_PANIC_INFO: u16 = 0x00D3;
 pub const EC_CMD_USB_PD_PORTS: u16 = 0x0102;
 pub const EC_CMD_USB_PD_POWER_INFO: u16 = 0x0103;
+pub const EC_CMD_CHARGE_PORT_COUNT: u16 = 0x0105;
 pub const EC_CMD_GET_KEYBD_CONFIG: u16 = 0x012A;
 pub const EC_CMD_KEYBD_TOP_ROW: u16 = 0x013F;
 pub const KEYBD_TOP_ROW_ACTION: u8 = 0;
@@ -72,6 +73,8 @@ pub const EC_BATT_FLAG_CHARGING: u8 = 0x08;
 pub const EC_BATT_FLAG_LEVEL_CRITICAL: u8 = 0x10;
 pub const USB_PD_PORT_POWER_SINK: u8 = 2;
 pub const USB_PD_PORT_POWER_SINK_NOT_CHARGING: u8 = 3;
+pub const USB_CHG_TYPE_DEDICATED: u8 = 10;
+pub const PD_POWER_CHARGING_PORT: u8 = 0xff;
 /// Protocol 3 payload max: 256-byte packet minus the 8-byte header.
 /// LPC/eSPI host commands size `response_max` to this window, so variable
 /// replies such as console, CBI, and panic data must offer the full buffer.
@@ -153,6 +156,7 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
     EC_CMD_GET_PANIC_INFO,
     EC_CMD_USB_PD_PORTS,
     EC_CMD_USB_PD_POWER_INFO,
+    EC_CMD_CHARGE_PORT_COUNT,
     EC_CMD_GET_CROS_BOARD_INFO,
     EC_CMD_TYPEC_STATUS,
     EC_CMD_DISPLAY_SOC,
@@ -679,6 +683,7 @@ mod tests {
         assert!(!command_allowed(0x0099));
         assert!(command_allowed(EC_CMD_HELLO));
         assert!(command_allowed(EC_CMD_CHARGE_CONTROL));
+        assert!(command_allowed(EC_CMD_CHARGE_PORT_COUNT));
     }
 
     #[test]
