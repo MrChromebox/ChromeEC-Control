@@ -973,9 +973,12 @@ impl EcClient {
     pub fn set_charge_current(&self, milliamps: u32) -> Result<(), String> {
         match &self.transport {
             _ if self.is_native() => {
-                let version = self
+                if self
                     .highest_version(EC_CMD_CHARGE_CURRENT_LIMIT, 1)
-                    .ok_or("Charge current limit is not supported")?;
+                    .is_none()
+                {
+                    return Err("Charge current limit is not supported".into());
+                }
                 let params = EcParamsCurrentLimit { limit: milliamps };
                 self.cmd(0, EC_CMD_CHARGE_CURRENT_LIMIT, as_bytes(&params), 0)?;
                 Ok(())

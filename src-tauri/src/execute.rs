@@ -71,6 +71,7 @@ fn windows_crosec_dirs() -> Vec<PathBuf> {
 fn discover_tool(unix_name: &str, windows_name: &str) -> PathBuf {
     #[cfg(windows)]
     {
+        let _ = unix_name;
         let mut candidates = Vec::new();
         for dir in windows_crosec_dirs() {
             candidates.push(dir.join(windows_name));
