@@ -128,13 +128,22 @@ impl EcService {
             .unwrap_or_default();
         // Older ECs can enable thermal auto but cannot report it. Use the
         // last applied fan mode so overview Auto matches the Fans page.
-        let fallback_auto = matches!(
-            *self.fan_mode.lock().unwrap(),
-            FanMode::Default | FanMode::Auto
-        );
+        let applied_mode = *self.fan_mode.lock().unwrap();
+        let fallback_auto = matches!(applied_mode, FanMode::Default | FanMode::Auto);
+        let custom_kind = self.custom_kind.lock().unwrap().clone();
         for fan in &mut snapshot.fans {
             if fan.auto.is_none() {
                 fan.auto = Some(fallback_auto);
+            }
+            // GET_FAN_TARGET_RPM still succeeds in duty mode, so the native
+            // snapshot always looks like RPM. Report the control mode the
+            // EC actually uses: duty for custom duty/curve, RPM otherwise.
+            if applied_mode == FanMode::Custom && custom_kind != "rpm" {
+                fan.mode = "duty".into();
+            } else if applied_mode == FanMode::Max {
+                fan.mode = "duty".into();
+            } else if fan.target_rpm.is_some() {
+                fan.mode = "RPM".into();
             }
         }
         snapshot
