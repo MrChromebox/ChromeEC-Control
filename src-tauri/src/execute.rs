@@ -140,10 +140,13 @@ pub fn run_ectool(arguments: &[&str]) -> Result<String, String> {
 }
 
 pub fn run_cbmem(arguments: &[&str]) -> Result<String, String> {
+    if let Ok(output) = crate::cbmem::dump(arguments) {
+        return Ok(finish_cbmem(arguments, output));
+    }
     #[cfg(target_os = "linux")]
     {
         if let Ok(output) = run(cbmem_path(), arguments) {
-            return Ok(output);
+            return Ok(finish_cbmem(arguments, output));
         }
         let helper = PathBuf::from("/usr/libexec/chrultrabook-tools/cbmem-helper");
         if helper.is_file() {
@@ -156,10 +159,19 @@ pub fn run_cbmem(arguments: &[&str]) -> Result<String, String> {
                 .map_err(|e| format!("Failed to run cbmem helper: {e}"))?;
             if output.status.success() {
                 return String::from_utf8(output.stdout)
+                    .map(|text| finish_cbmem(arguments, text))
                     .map_err(|_| "cbmem output was not UTF-8".into());
             }
             return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
         }
     }
-    run(cbmem_path(), arguments)
+    run(cbmem_path(), arguments).map(|text| finish_cbmem(arguments, text))
+}
+
+fn finish_cbmem(arguments: &[&str], output: String) -> String {
+    if arguments == ["-t"] {
+        crate::cbmem::correct_total_time(&output)
+    } else {
+        output
+    }
 }

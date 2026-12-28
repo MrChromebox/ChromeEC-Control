@@ -29,7 +29,7 @@ fn fill_line(line: &str) -> String {
     format!("{indent}{id_text}:{name:<50}{tail}")
 }
 
-fn timestamp_name(id: u32) -> Option<&'static str> {
+pub fn timestamp_name(id: u32) -> Option<&'static str> {
     Some(match id {
         0 => "1st timestamp",
         1 => "start of romstage",

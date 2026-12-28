@@ -67,7 +67,7 @@ The Nix package installs the desktop file, udev rules, polkit policy, and cbmem 
 
 1. Install CoolStar’s Chrome EC driver and tools from [coolstar/driverinstallers](https://github.com/coolstar/driverinstallers/tree/master/crosec).
 2. Install the MSI or NSIS package from the release page.
-3. Start Chrultrabook Tools. The app talks to the CoolStar CrosEC driver directly. `ectool.exe` is only a fallback if that device is unavailable.
+3. Start Chrultrabook Tools. The app talks to the CoolStar CrosEC driver directly. `ectool.exe` is only a fallback if that device is unavailable. Boot timestamps and coreboot logs are read from the CoolStar cbtable driver (`\\.\BOOT0000`).
 
 If the CoolStar driver requires elevation, approve the UAC prompt for the helper tools. Keyboard remap writes `C:\Windows\System32\drivers\croskbsettings.bin` and needs administrator rights.
 
@@ -95,7 +95,7 @@ npm run tauri build
 | Fan / charge / kblight | yes | yes |
 | RGB | if EC reports RGBKBD | if EC reports RGBKBD |
 | Keyboard remap | desktop / hwdb / keyd | CrosKB |
-| cbmem logs | polkit helper | CoolStar `cbmem.exe` |
+| cbmem logs | native CBMEM, then polkit helper | native cbtable driver |
 
 ## License
 

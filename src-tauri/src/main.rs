@@ -5,6 +5,7 @@ mod custom_fan;
 mod ec;
 mod execute;
 mod keyboard_remap;
+mod cbmem;
 mod timestamps;
 mod save_to_files;
 mod store;
