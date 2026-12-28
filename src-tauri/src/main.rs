@@ -156,6 +156,11 @@ fn get_saved_charge_current() -> Option<u32> {
 }
 
 #[tauri::command]
+fn get_git_describe() -> String {
+    env!("GIT_DESCRIBE").to_string()
+}
+
+#[tauri::command]
 fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     const ALLOWED: [&str; 3] = [
         "https://github.com/MrChromebox/Chrultrabook-Tools/releases",
@@ -556,6 +561,7 @@ fn main() {
             set_charge_current,
             get_saved_charge_current,
             open_url,
+            get_git_describe,
             get_usb_ports,
             get_cbi,
             get_tablet_mode,

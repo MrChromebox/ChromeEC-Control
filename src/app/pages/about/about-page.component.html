@@ -3,6 +3,9 @@
     <h2>{{ name }}</h2>
     <dl>
       <div><dt>Version</dt><dd>{{ version }}</dd></div>
+      @if (gitDescribe) {
+        <div><dt>Git</dt><dd>{{ gitDescribe }}</dd></div>
+      }
     </dl>
   </section>
   <section>

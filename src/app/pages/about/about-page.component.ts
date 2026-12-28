@@ -16,6 +16,7 @@ export class AboutPageComponent implements OnInit {
   readonly issuesUrl = "https://github.com/MrChromebox/Chrultrabook-Tools/issues";
   readonly forumsUrl = "https://forum.chrultrabook.com/";
   version = FALLBACK_VERSION;
+  gitDescribe = "";
 
   private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -25,6 +26,11 @@ export class AboutPageComponent implements OnInit {
       this.version = (await getVersion()) || FALLBACK_VERSION;
     } catch {
       this.version = FALLBACK_VERSION;
+    }
+    try {
+      this.gitDescribe = (await invoke<string>("get_git_describe")) || "";
+    } catch {
+      this.gitDescribe = "";
     }
     this.cdr.detectChanges();
   }
