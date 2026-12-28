@@ -16,7 +16,6 @@ export class SettingsPageComponent implements OnInit {
   startTray = false;
   closeTray = false;
   fanBoot = false;
-  zoom = 1;
   activity = "Off";
 
   private readonly ec = inject(EcService);
@@ -33,10 +32,6 @@ export class SettingsPageComponent implements OnInit {
       this.startTray = (await this.ec.storageGet("start_app_tray")) === "true";
       this.closeTray = (await this.ec.storageGet("app_tray")) === "true";
       this.fanBoot = (await this.ec.storageGet("fan_boot")) === "true";
-      const zoom = await this.ec.storageGet("zoom");
-      if (zoom) {
-        this.zoom = Number(zoom) || 1;
-      }
     } catch {
       /* Preview without the desktop backend keeps the defaults. */
     }
@@ -49,8 +44,6 @@ export class SettingsPageComponent implements OnInit {
       await this.ec.storageSet("start_app_tray", String(this.startTray));
       await this.ec.storageSet("app_tray", String(this.closeTray));
       await this.ec.storageSet("fan_boot", String(this.fanBoot));
-      await this.ec.storageSet("zoom", String(this.zoom));
-      await this.ec.setZoom(this.zoom);
       this.statusBar.info("Settings saved.");
     } catch (err) {
       this.statusBar.error(String(err));

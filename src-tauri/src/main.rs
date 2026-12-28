@@ -312,13 +312,6 @@ fn get_fan_json() -> String {
     }
 }
 
-#[tauri::command]
-fn setzoom(handle: tauri::AppHandle, scale: f64) {
-    if let Some(window) = handle.get_webview_window("main") {
-        let _ = window.set_zoom(scale);
-    }
-}
-
 #[tauri::command(async)]
 fn reset(handle: tauri::AppHandle, state: State<AppState>) {
     state.ec.restore_auto();
@@ -512,7 +505,6 @@ fn main() {
             autostart,
             get_autostart,
             get_fan_json,
-            setzoom,
             reset,
             get_remap_json,
             set_remap,

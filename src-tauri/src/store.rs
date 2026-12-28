@@ -224,7 +224,7 @@ mod tests {
 
     fn sample() -> Map<String, Value> {
         let mut data = Map::new();
-        data.insert("zoom".into(), Value::String("1.25".into()));
+        data.insert("start_app_tray".into(), Value::String("true".into()));
         set_in(&mut data, "Banshee", "fan_mode", "custom");
         set_in(&mut data, "Banshee", "charge_upper", "80");
         set_in(&mut data, "Redrix", "fan_mode", "auto");
@@ -237,8 +237,8 @@ mod tests {
         assert_eq!(get_from(&data, "Banshee", "fan_mode"), "custom");
         assert_eq!(get_from(&data, "Redrix", "fan_mode"), "auto");
         assert_eq!(get_from(&data, "Redrix", "charge_upper"), "");
-        assert_eq!(get_from(&data, "Banshee", "zoom"), "1.25");
-        assert_eq!(get_from(&data, "Redrix", "zoom"), "1.25");
+        assert_eq!(get_from(&data, "Banshee", "start_app_tray"), "true");
+        assert_eq!(get_from(&data, "Redrix", "start_app_tray"), "true");
     }
 
     #[test]
@@ -246,12 +246,12 @@ mod tests {
         let mut data = Map::new();
         data.insert("fan_mode".into(), Value::String("custom".into()));
         data.insert("charge_lower".into(), Value::String("40".into()));
-        data.insert("zoom".into(), Value::String("1".into()));
+        data.insert("start_app_tray".into(), Value::String("true".into()));
         assert!(migrate_flat_board_keys(&mut data, "Banshee"));
         assert_eq!(get_from(&data, "Banshee", "fan_mode"), "custom");
         assert_eq!(get_from(&data, "Banshee", "charge_lower"), "40");
         assert_eq!(get_from(&data, "Redrix", "fan_mode"), "");
-        assert_eq!(get_from(&data, "Banshee", "zoom"), "1");
+        assert_eq!(get_from(&data, "Banshee", "start_app_tray"), "true");
         assert!(!data.contains_key("fan_mode"));
     }
 
@@ -261,6 +261,6 @@ mod tests {
         clear_current(&mut data, "Banshee");
         assert_eq!(get_from(&data, "Banshee", "fan_mode"), "");
         assert_eq!(get_from(&data, "Redrix", "fan_mode"), "auto");
-        assert_eq!(get_from(&data, "Redrix", "zoom"), "");
+        assert_eq!(get_from(&data, "Redrix", "start_app_tray"), "true");
     }
 }

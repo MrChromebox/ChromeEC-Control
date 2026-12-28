@@ -186,10 +186,6 @@ export class EcService {
     return invoke<boolean>("get_autostart");
   }
 
-  setZoom(scale: number) {
-    return invoke("setzoom", { scale });
-  }
-
   resetApp() {
     return invoke("reset");
   }
