@@ -1244,9 +1244,14 @@ impl EcClient {
                 let value = match &self.transport {
                     _ if self.is_native() => {
                         let params = EcParamsGetCbi { tag: *tag, flag: 0 };
-                        self.cmd(0, EC_CMD_GET_CROS_BOARD_INFO, as_bytes(&params), 32)
-                            .ok()
-                            .map(|bytes| decode_cbi(&bytes))
+                        self.cmd(
+                            0,
+                            EC_CMD_GET_CROS_BOARD_INFO,
+                            as_bytes(&params),
+                            EC_MAX_RESPONSE_SIZE,
+                        )
+                        .ok()
+                        .map(|bytes| decode_cbi(&bytes))
                     }
                     Transport::Ectool => execute::run_ectool(&["cbi", "get", &tag.to_string()])
                         .ok()
@@ -1271,11 +1276,21 @@ impl EcClient {
             _ if self.is_native() => {
                 self.cmd(0, EC_CMD_CONSOLE_SNAPSHOT, &[], 0)?;
                 let mut out = String::new();
-                for _ in 0..32 {
+                // Read until the snapshot is drained. Chunks can be up to the
+                // protocol window; a 128-byte offer makes the Windows driver
+                // report ERROR_MORE_DATA once the EC returns a full packet.
+                for _ in 0..128 {
                     let params = EcParamsConsoleReadV1 { subcmd: 0 };
                     let chunk = self
-                        .cmd(1, EC_CMD_CONSOLE_READ, as_bytes(&params), 128)
-                        .or_else(|_| self.cmd(0, EC_CMD_CONSOLE_READ, &[], 128))?;
+                        .cmd(
+                            1,
+                            EC_CMD_CONSOLE_READ,
+                            as_bytes(&params),
+                            EC_MAX_RESPONSE_SIZE,
+                        )
+                        .or_else(|_| {
+                            self.cmd(0, EC_CMD_CONSOLE_READ, &[], EC_MAX_RESPONSE_SIZE)
+                        })?;
                     let text = c_string(&chunk);
                     if text.is_empty() {
                         break;
@@ -1315,7 +1330,7 @@ impl EcClient {
     pub fn panic_text(&self) -> Result<String, String> {
         match &self.transport {
             _ if self.is_native() => {
-                let bytes = self.cmd(0, EC_CMD_GET_PANIC_INFO, &[], 128)?;
+                let bytes = self.cmd(0, EC_CMD_GET_PANIC_INFO, &[], EC_MAX_RESPONSE_SIZE)?;
                 Ok(format!("{bytes:02x?}"))
             }
             Transport::Ectool => execute::run_ectool(&["panicinfo"]),
