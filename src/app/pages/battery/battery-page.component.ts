@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
-import { ChargeControl, StatusSnapshot } from "../../models";
+import { Capabilities, ChargeControl, StatusSnapshot } from "../../models";
 
 @Component({
   selector: "app-battery-page",
@@ -10,16 +10,21 @@ import { ChargeControl, StatusSnapshot } from "../../models";
   styleUrl: "./battery-page.component.scss",
 })
 export class BatteryPageComponent implements OnInit, OnDestroy {
+  caps: Capabilities | null = null;
   status: StatusSnapshot | null = null;
   charge: ChargeControl | null = null;
   limitsEnabled = false;
   lower = 0;
   upper = 100;
-  currentMa = 0;
+  currentMa: number | null = null;
   message = "";
   private limitsLoaded = false;
   private readonly ec = inject(EcService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private capSub = this.ec.caps$.subscribe((caps) => {
+    this.caps = caps;
+    this.cdr.markForCheck();
+  });
   private sub = this.ec.status$.subscribe((status) => {
     this.status = status;
     if (status?.charge) {
@@ -44,6 +49,7 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
   }
 
   async ngOnInit() {
+    this.caps = this.ec.caps$.value;
     try {
       this.charge = (await this.ec.getCharge()) as ChargeControl;
       this.populateLimits(this.charge);
@@ -53,10 +59,16 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
         this.populateLimits(this.charge);
       }
     }
+    try {
+      this.currentMa = await this.ec.getSavedChargeCurrent();
+    } catch {
+      this.currentMa = null;
+    }
     this.cdr.detectChanges();
   }
 
   ngOnDestroy() {
+    this.capSub.unsubscribe();
     this.sub.unsubscribe();
   }
 
@@ -95,6 +107,10 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
 
   async applyCurrent() {
     this.message = "";
+    if (this.currentMa === null || this.currentMa < 0) {
+      this.message = "Enter a current limit in mA.";
+      return;
+    }
     try {
       await this.ec.setChargeCurrent(this.currentMa);
     } catch (err) {

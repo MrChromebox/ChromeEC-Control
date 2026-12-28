@@ -122,8 +122,13 @@ fn clear_charge_limits(state: State<AppState>) -> Result<(), String> {
 #[tauri::command(async)]
 fn set_charge_current(state: State<AppState>, milliamps: u32) -> Result<(), String> {
     state.ec.with_client(|c| c.set_charge_current(milliamps))?;
-    store::set("charge_current_limit", &milliamps.to_string());
+    store::save_charge_current(milliamps);
     Ok(())
+}
+
+#[tauri::command]
+fn get_saved_charge_current() -> Option<u32> {
+    store::saved_charge_current()
 }
 
 #[tauri::command(async)]
@@ -488,6 +493,7 @@ fn main() {
             set_charge_limits,
             clear_charge_limits,
             set_charge_current,
+            get_saved_charge_current,
             get_usb_ports,
             get_cbi,
             get_tablet_mode,

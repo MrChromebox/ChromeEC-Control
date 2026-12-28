@@ -121,6 +121,10 @@ export class EcService {
     return invoke("set_charge_current", { milliamps });
   }
 
+  getSavedChargeCurrent() {
+    return invoke<number | null>("get_saved_charge_current");
+  }
+
   usbPorts() {
     return invoke<UsbPortStatus[]>("get_usb_ports");
   }

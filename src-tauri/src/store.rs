@@ -14,6 +14,7 @@ const BOARD_KEYS: &[&str] = &[
     "charge_lower",
     "charge_upper",
     "charge_current_limit",
+    "charge_current_boot",
     "rgb_profile",
     "keyboard_backup",
 ];
@@ -176,6 +177,42 @@ fn persist(store: &Store) {
 
 pub fn get(key: &str) -> String {
     with_store(|store| get_from(&store.data, &current_board(), key))
+}
+
+pub fn boot_stamp() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(id) = fs::read_to_string("/proc/sys/kernel/random/boot_id") {
+            let trimmed = id.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        use windows_sys::Win32::System::SystemInformation::GetTickCount64;
+        let uptime_ms = unsafe { GetTickCount64() };
+        if let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) {
+            // Round to seconds so save and later restore agree across restarts.
+            return ((now.as_millis() as u64).saturating_sub(uptime_ms) / 1000).to_string();
+        }
+    }
+    String::new()
+}
+
+pub fn saved_charge_current() -> Option<u32> {
+    let stamp = boot_stamp();
+    if stamp.is_empty() || get("charge_current_boot") != stamp {
+        return None;
+    }
+    get("charge_current_limit").parse().ok()
+}
+
+pub fn save_charge_current(milliamps: u32) {
+    set("charge_current_limit", &milliamps.to_string());
+    set("charge_current_boot", &boot_stamp());
 }
 
 pub fn set(key: &str, value: &str) {

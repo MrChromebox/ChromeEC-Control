@@ -28,8 +28,10 @@
   <label>Stop <input type="number" min="0" max="100" [(ngModel)]="upper" [disabled]="!limitsEnabled" /></label>
   <button type="button" (click)="applyLimits()">Apply</button>
 </section>
-<section>
-  <h2>Charge current limit</h2>
-  <label>mA <input type="number" min="0" [(ngModel)]="currentMa" /></label>
-  <button type="button" (click)="applyCurrent()">Apply current</button>
-</section>
+@if (caps?.charge_current_limit) {
+  <section>
+    <h2>Charge current limit</h2>
+    <label>mA <input type="number" min="0" [(ngModel)]="currentMa" /></label>
+    <button type="button" (click)="applyCurrent()">Apply current</button>
+  </section>
+}
