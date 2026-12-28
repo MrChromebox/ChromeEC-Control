@@ -47,6 +47,11 @@
 @if (caps?.charge_current_limit && !barrelJack()) {
   <section>
     <h2>Charge current limit</h2>
+    <p class="hint">
+      This limit lasts until reboot. The EC cannot report the live value, so
+      the field shows the last current applied this boot. After reboot the app
+      clears any leftover limit.
+    </p>
     <label>mA <input type="number" min="0" [(ngModel)]="currentMa" /></label>
     <button type="button" (click)="applyCurrent()">Apply current</button>
   </section>

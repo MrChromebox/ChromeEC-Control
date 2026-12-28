@@ -64,6 +64,20 @@ impl EcService {
                 *self.client.lock().unwrap() = None;
             }
         }
+        self.clear_stale_charge_current();
+    }
+
+    /// Charge current is a this-boot limit. AP reboot does not reset the EC,
+    /// so a leftover limit is cleared when the saved boot stamp no longer matches.
+    fn clear_stale_charge_current(&self) {
+        if !store::stale_charge_current() {
+            return;
+        }
+        match self.with_client(|c| c.clear_charge_current()) {
+            Ok(()) => store::clear_saved_charge_current(),
+            Err(_) if self.client.lock().unwrap().is_none() => {}
+            Err(_) => store::clear_saved_charge_current(),
+        }
     }
 
     fn spawn_watchdog(self: Arc<Self>) {

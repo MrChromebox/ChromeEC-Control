@@ -1238,6 +1238,11 @@ impl EcClient {
         }
     }
 
+    /// Chrome EC treats 0xffffffff as "no user current limit".
+    pub fn clear_charge_current(&self) -> Result<(), String> {
+        self.set_charge_current(u32::MAX)
+    }
+
     pub fn battery(&self) -> BatteryStatus {
         match &self.transport {
             _ if self.is_native() => self.battery_native(),

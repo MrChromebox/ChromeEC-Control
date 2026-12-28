@@ -210,8 +210,7 @@ pub fn boot_stamp() -> String {
 }
 
 pub fn saved_charge_current() -> Option<u32> {
-    let stamp = boot_stamp();
-    if stamp.is_empty() || get("charge_current_boot") != stamp {
+    if stale_charge_current() {
         return None;
     }
     get("charge_current_limit").parse().ok()
@@ -220,6 +219,28 @@ pub fn saved_charge_current() -> Option<u32> {
 pub fn save_charge_current(milliamps: u32) {
     set("charge_current_limit", &milliamps.to_string());
     set("charge_current_boot", &boot_stamp());
+}
+
+/// True when a previous boot left a charge-current value in settings.
+/// The EC can keep that limit across an AP reboot, so the app must clear it.
+pub fn stale_charge_current() -> bool {
+    charge_current_stamp_stale(
+        &get("charge_current_boot"),
+        &get("charge_current_limit"),
+        &boot_stamp(),
+    )
+}
+
+fn charge_current_stamp_stale(saved_boot: &str, saved_limit: &str, stamp: &str) -> bool {
+    if saved_boot.is_empty() && saved_limit.is_empty() {
+        return false;
+    }
+    stamp.is_empty() || saved_boot != stamp
+}
+
+pub fn clear_saved_charge_current() {
+    remove("charge_current_limit");
+    remove("charge_current_boot");
 }
 
 pub fn set(key: &str, value: &str) {
@@ -316,5 +337,13 @@ mod tests {
         disabled.insert("start_maximized".into(), Value::String("false".into()));
         assert_eq!(get_from(&disabled, "Banshee", "start_maximized"), "false");
         assert_eq!(get_from(&disabled, "Redrix", "start_maximized"), "false");
+    }
+
+    #[test]
+    fn charge_current_from_another_boot_is_stale() {
+        assert!(charge_current_stamp_stale("old-boot", "1500", "new-boot"));
+        assert!(!charge_current_stamp_stale("same-boot", "1500", "same-boot"));
+        assert!(!charge_current_stamp_stale("", "", "same-boot"));
+        assert!(charge_current_stamp_stale("same-boot", "1500", ""));
     }
 }
