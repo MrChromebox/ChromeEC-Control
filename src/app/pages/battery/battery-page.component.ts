@@ -38,6 +38,10 @@ export class BatteryPageComponent implements OnInit, OnDestroy {
     return !!this.status?.battery?.ac;
   }
 
+  get batteryPresent(): boolean {
+    return !!(this.caps?.battery || this.status?.battery?.present);
+  }
+
   chargeLimitText(): string {
     if (!this.charge?.supported) {
       return "—";

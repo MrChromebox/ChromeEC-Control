@@ -5,8 +5,8 @@
     @if (caps?.fans) {
       <a routerLink="/fans" routerLinkActive="active">Fans</a>
     }
-    @if (caps?.battery || caps?.charge_control) {
-      <a routerLink="/battery" routerLinkActive="active">Battery</a>
+    @if (caps?.battery || caps?.charger || caps?.charge_control) {
+      <a routerLink="/power" routerLinkActive="active">Power</a>
     }
     @if (caps?.keyboard_backlight || caps?.rgb) {
       <a routerLink="/keyboard" routerLinkActive="active">Keyboard</a>

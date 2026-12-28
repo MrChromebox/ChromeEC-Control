@@ -15,7 +15,8 @@ export const routes: Routes = [
     children: [
       { path: "", component: OverviewComponent },
       { path: "fans", component: FansComponent },
-      { path: "battery", component: BatteryPageComponent },
+      { path: "power", component: BatteryPageComponent },
+      { path: "battery", redirectTo: "power", pathMatch: "full" },
       { path: "keyboard", component: KeyboardPageComponent },
       { path: "usbc", component: UsbcComponent },
       { path: "diagnostics", component: DiagnosticsPageComponent },
