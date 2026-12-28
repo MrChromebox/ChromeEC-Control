@@ -5,6 +5,7 @@ mod custom_fan;
 mod ec;
 mod execute;
 mod keyboard_remap;
+mod timestamps;
 mod save_to_files;
 mod store;
 
@@ -160,7 +161,9 @@ fn set_lightbar(state: State<AppState>, on: bool) -> Result<(), String> {
 #[tauri::command(async)]
 fn diagnostics(state: State<AppState>, selected: String) -> Result<String, String> {
     match selected.as_str() {
-        "Boot Timestraps" | "Boot Timestamps" => execute::run_cbmem(&["-t"]),
+        "Boot Timestraps" | "Boot Timestamps" => {
+            execute::run_cbmem(&["-t"]).map(|text| timestamps::fill_descriptions(&text))
+        }
         "Coreboot Log" => execute::run_cbmem(&["-c1"]),
         "Coreboot Extended Log" => execute::run_cbmem(&["-c"]),
         "EC Console Log" => state.ec.with_client(|c| c.console()),
