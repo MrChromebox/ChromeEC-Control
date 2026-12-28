@@ -4,9 +4,10 @@ import { EcService } from "../../services/ec.service";
 import { StatusBarService } from "../../services/status-bar.service";
 import { FanProfile, StatusSnapshot } from "../../models";
 
-const RPM_HISTORY = 60;
+const RPM_HISTORY = 120;
 const GRAPH_WIDTH = 600;
 const GRAPH_HEIGHT = 120;
+const GRAPH_MAX_RPM = 6000;
 
 const DEFAULT_PROFILES: FanProfile[] = [
   {
@@ -43,13 +44,14 @@ export class FansComponent implements OnInit, OnDestroy {
   rpmHistory: { index: number; samples: number[] }[] = [];
   readonly graphWidth = GRAPH_WIDTH;
   readonly graphHeight = GRAPH_HEIGHT;
+  readonly graphMaxRpm = GRAPH_MAX_RPM;
   private readonly ec = inject(EcService);
   private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
   private sub = this.ec.status$.subscribe((status) => {
     this.status = status;
     this.recordRpm(status);
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   });
 
   async ngOnInit() {
@@ -82,21 +84,16 @@ export class FansComponent implements OnInit, OnDestroy {
     return this.profiles[this.selected]?.array ?? [];
   }
 
-  graphMax(): number {
-    const peak = Math.max(0, ...this.rpmHistory.flatMap((series) => series.samples));
-    return Math.max(1000, Math.ceil(peak / 500) * 500);
-  }
-
   graphLine(samples: number[]): string {
     if (samples.length < 2) {
       return "";
     }
-    const max = this.graphMax();
-    const last = samples.length - 1;
     return samples
       .map((rpm, index) => {
-        const x = (index / last) * GRAPH_WIDTH;
-        const y = GRAPH_HEIGHT - (Math.max(0, rpm) / max) * GRAPH_HEIGHT;
+        const slot = RPM_HISTORY - samples.length + index;
+        const x = (slot / (RPM_HISTORY - 1)) * GRAPH_WIDTH;
+        const clamped = Math.min(GRAPH_MAX_RPM, Math.max(0, rpm));
+        const y = GRAPH_HEIGHT - (clamped / GRAPH_MAX_RPM) * GRAPH_HEIGHT;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
       .join(" ");
