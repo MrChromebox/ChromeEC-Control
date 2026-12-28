@@ -58,6 +58,7 @@ describe("OverviewComponent", () => {
         current_ma: 0,
         adapter_watts: 45,
         adapter_voltage_mv: 15000,
+        adapter_type: "USB-PD",
         remaining_mah: 3000,
         full_charge_mah: 5400,
         design_capacity_mah: 5600,
@@ -113,6 +114,8 @@ describe("OverviewComponent", () => {
     expect(text).toContain("Backlight");
     expect(text).toContain("Top row");
     expect(text).toContain("Vivaldi");
+    expect(text).toContain("Type");
+    expect(text).toContain("USB-PD");
     expect(text).toContain("Charge control");
     expect(text).toContain("Linux /dev/cros_ec");
     expect(text).toContain("Battery");

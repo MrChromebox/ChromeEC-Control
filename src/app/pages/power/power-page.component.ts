@@ -42,6 +42,14 @@ export class PowerPageComponent implements OnInit, OnDestroy {
     return !!(this.caps?.battery || this.status?.battery?.present);
   }
 
+  adapterTypeText(): string {
+    return this.status?.battery?.adapter_type || "—";
+  }
+
+  barrelJack(): boolean {
+    return this.status?.battery?.adapter_type === "barrel jack";
+  }
+
   chargeLimitText(): string {
     if (!this.charge?.supported) {
       return "—";

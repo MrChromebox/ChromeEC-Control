@@ -6,18 +6,23 @@
   <h2>Adapter</h2>
   <dl>
     <div><dt>AC adapter</dt><dd>{{ status?.battery?.ac ? "connected" : "disconnected" }}</dd></div>
-    <div><dt>Adapter rating</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
+    <div><dt>Type</dt><dd>{{ adapterTypeText() }}</dd></div>
+    @if (!barrelJack()) {
+      <div><dt>Adapter rating</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
+    }
     @if (status?.battery?.adapter_voltage_mv) {
       <div><dt>Adapter voltage</dt><dd>{{ status!.battery.adapter_voltage_mv }} mV</dd></div>
     }
     @if (batteryPresent) {
       <div><dt>Charger current</dt><dd>{{ status?.battery?.charger_current_ma ?? "—" }} mA</dd></div>
-      <div><dt>Mode</dt><dd>{{ charge?.mode || "—" }}</dd></div>
-      <div><dt>Charge limits</dt><dd>{{ chargeLimitText() }}</dd></div>
+      @if (!barrelJack()) {
+        <div><dt>Mode</dt><dd>{{ charge?.mode || "—" }}</dd></div>
+        <div><dt>Charge limits</dt><dd>{{ chargeLimitText() }}</dd></div>
+      }
     }
   </dl>
 </section>
-@if (batteryPresent) {
+@if (batteryPresent && !barrelJack()) {
   <section>
     <span class="label">Mode Override:</span>
     <button type="button" [disabled]="!acConnected" (click)="setMode('normal')">Normal</button>
@@ -35,7 +40,7 @@
     <button type="button" (click)="applyLimits()">Apply</button>
   </section>
 }
-@if (caps?.charge_current_limit) {
+@if (caps?.charge_current_limit && !barrelJack()) {
   <section>
     <h2>Charge current limit</h2>
     <label>mA <input type="number" min="0" [(ngModel)]="currentMa" /></label>

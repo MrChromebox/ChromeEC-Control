@@ -73,4 +73,12 @@ export class OverviewComponent implements OnInit, OnDestroy {
         return "—";
     }
   }
+
+  adapterTypeText(): string {
+    return this.status?.battery?.adapter_type || "—";
+  }
+
+  barrelJack(): boolean {
+    return this.status?.battery?.adapter_type === "barrel jack";
+  }
 }

@@ -78,15 +78,20 @@
     <h2>Power</h2>
     <dl>
       <div><dt>AC</dt><dd>{{ status?.battery?.ac ? "connected" : "disconnected" }}</dd></div>
-      <div><dt>Adapter</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
+      <div><dt>Type</dt><dd>{{ adapterTypeText() }}</dd></div>
+      @if (!barrelJack()) {
+        <div><dt>Adapter</dt><dd>{{ status?.battery?.adapter_watts ?? "—" }} W</dd></div>
+      }
       @if (status?.battery?.adapter_voltage_mv) {
         <div><dt>Adapter voltage</dt><dd>{{ status!.battery.adapter_voltage_mv }} mV</dd></div>
       }
-      <div><dt>Charge mode</dt><dd>{{ status?.charge?.mode || "—" }}</dd></div>
-      <div>
-        <dt>Charge control</dt>
-        <dd>{{ caps?.charge_control ? "v" + caps!.charge_control_version : "Not Supported" }}</dd>
-      </div>
+      @if (!barrelJack()) {
+        <div><dt>Charge mode</dt><dd>{{ status?.charge?.mode || "—" }}</dd></div>
+        <div>
+          <dt>Charge control</dt>
+          <dd>{{ caps?.charge_control ? "v" + caps!.charge_control_version : "Not Supported" }}</dd>
+        </div>
+      }
     </dl>
   </div>
 </section>

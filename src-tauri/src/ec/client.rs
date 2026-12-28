@@ -47,6 +47,8 @@ pub struct BatteryStatus {
     pub adapter_watts: Option<u8>,
     /// Measured input voltage from the active charge port, in mV.
     pub adapter_voltage_mv: Option<u16>,
+    /// "barrel jack" or "USB-PD" when a charge port is sinking.
+    pub adapter_type: String,
     pub remaining_mah: Option<i32>,
     pub full_charge_mah: Option<i32>,
     pub design_capacity_mah: Option<i32>,
@@ -1212,6 +1214,9 @@ impl EcClient {
         if status.adapter_voltage_mv.is_none() {
             status.adapter_voltage_mv = self.adapter_voltage_mv();
         }
+        if status.adapter_type.is_empty() {
+            status.adapter_type = self.adapter_type();
+        }
         if let Some(info) = self.power_info() {
             if info.ac_adapter_100pct > 0 {
                 status.adapter_watts = Some(info.ac_adapter_100pct);
@@ -1471,6 +1476,30 @@ impl EcClient {
             None
         } else {
             Some(watts.min(u8::MAX as u32) as u8)
+        }
+    }
+
+    fn adapter_type(&self) -> String {
+        if let Some(kind) = self.port_adapter_type(PD_POWER_CHARGING_PORT) {
+            return kind;
+        }
+        for port in 0..self.charge_port_count() {
+            if let Some(kind) = self.port_adapter_type(port) {
+                return kind;
+            }
+        }
+        String::new()
+    }
+
+    fn port_adapter_type(&self, port: u8) -> Option<String> {
+        let info = self.charge_port_info(port)?;
+        if !Self::port_is_sinking(&info) {
+            return None;
+        }
+        if info.chg_type == USB_CHG_TYPE_DEDICATED {
+            Some("barrel jack".into())
+        } else {
+            Some("USB-PD".into())
         }
     }
 
