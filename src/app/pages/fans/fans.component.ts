@@ -170,7 +170,8 @@ export class FansComponent implements OnInit, OnDestroy {
     this.statusBar.clear();
     try {
       if (mode === "custom") {
-        await this.applyCustom();
+        this.mode = "custom";
+        this.cdr.detectChanges();
         return;
       }
       await this.ec.setFanMode(mode);
@@ -181,9 +182,9 @@ export class FansComponent implements OnInit, OnDestroy {
     }
   }
 
-  async selectCustom(kind: string) {
+  selectCustom(kind: string) {
     this.customKind = kind;
-    await this.applyCustom();
+    this.cdr.detectChanges();
   }
 
   async applyCustom() {
@@ -225,9 +226,6 @@ export class FansComponent implements OnInit, OnDestroy {
       }
       stored.forEach((profile) => (profile.selected = profile.id === current.id));
       await this.ec.saveProfiles(stored);
-      if (this.mode === "custom" && this.customKind === "curve") {
-        await this.applyCustom();
-      }
     } catch (err) {
       this.statusBar.error(String(err));
     }
@@ -251,9 +249,6 @@ export class FansComponent implements OnInit, OnDestroy {
       stored.forEach((profile) => (profile.selected = profile.id === current.id));
       await this.ec.saveProfiles(stored);
       this.profiles.forEach((profile) => (profile.selected = profile.id === current.id));
-      if (this.mode === "custom" && this.customKind === "curve") {
-        await this.applyCustom();
-      }
       this.statusBar.info("Profile saved.");
     } catch (err) {
       this.statusBar.error(String(err));
