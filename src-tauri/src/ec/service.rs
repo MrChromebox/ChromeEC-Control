@@ -159,12 +159,6 @@ impl EcService {
         }
     }
 
-    pub fn restore_auto(&self) {
-        if *self.fan_mode.lock().unwrap() == FanMode::Custom {
-            let _ = self.set_fan_mode("auto", None);
-        }
-    }
-
     pub fn with_client<T>(
         &self,
         f: impl FnOnce(&EcClient) -> Result<T, String>,

@@ -318,8 +318,7 @@ fn get_fan_json() -> String {
 }
 
 #[tauri::command(async)]
-fn reset(handle: tauri::AppHandle, state: State<AppState>) {
-    state.ec.restore_auto();
+fn reset(handle: tauri::AppHandle) {
     store::clear();
     let _ = autostart(handle.clone(), false);
     handle.restart();
@@ -376,9 +375,6 @@ fn linux_keymap_help() -> String {
 }
 
 fn restore_and_exit(app: &AppHandle) {
-    if let Some(state) = app.try_state::<AppState>() {
-        state.ec.restore_auto();
-    }
     app.exit(0);
 }
 
@@ -485,8 +481,6 @@ fn main() {
                 if close_app_to_tray == "true" {
                     let _ = window.hide();
                     api.prevent_close();
-                } else if let Some(state) = window.try_state::<AppState>() {
-                    state.ec.restore_auto();
                 }
             }
         })
