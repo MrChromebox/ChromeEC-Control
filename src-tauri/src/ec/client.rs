@@ -1761,23 +1761,73 @@ impl EcClient {
         }
     }
 
+    fn led_brightness_range(&self, led_id: u8) -> Option<[u8; EC_LED_COLOR_COUNT]> {
+        let params = EcParamsLedControl {
+            led_id,
+            flags: EC_LED_FLAG_QUERY,
+            brightness: [0; EC_LED_COLOR_COUNT],
+        };
+        let bytes = self
+            .cmd(1, EC_CMD_LED_CONTROL, as_bytes(&params), EC_LED_COLOR_COUNT)
+            .ok()?;
+        from_bytes::<EcResponseLedControl>(&bytes)
+            .ok()
+            .map(|resp| resp.brightness_range)
+    }
+
+    fn led_on_brightness(range: [u8; EC_LED_COLOR_COUNT]) -> [u8; EC_LED_COLOR_COUNT] {
+        let mut brightness = [0; EC_LED_COLOR_COUNT];
+        // Prefer a lit "on" color the board actually supports. Fizz power is
+        // green at 100; Banshee power is white; some battery LEDs are blue.
+        for color in [
+            EC_LED_COLOR_WHITE,
+            EC_LED_COLOR_GREEN,
+            EC_LED_COLOR_BLUE,
+            EC_LED_COLOR_AMBER,
+            EC_LED_COLOR_YELLOW,
+            EC_LED_COLOR_RED,
+        ] {
+            if range[color] > 0 {
+                brightness[color] = range[color];
+                break;
+            }
+        }
+        brightness
+    }
+
     pub fn set_power_led(&self, on: bool) -> Result<(), String> {
         match &self.transport {
             _ if self.is_native() => {
-                let mut params = EcParamsLedControl {
-                    led_id: 1,
-                    flags: 0,
-                    brightness: [0; EC_LED_COLOR_COUNT],
+                let (led_id, range) = if let Some(range) = self.led_brightness_range(EC_LED_ID_POWER)
+                {
+                    (EC_LED_ID_POWER, range)
+                } else if let Some(range) = self.led_brightness_range(EC_LED_ID_BATTERY) {
+                    (EC_LED_ID_BATTERY, range)
+                } else {
+                    return Err("No controllable LED".into());
                 };
-                if on {
-                    params.brightness = [255; EC_LED_COLOR_COUNT];
+                let brightness = if on {
+                    Self::led_on_brightness(range)
+                } else {
+                    [0; EC_LED_COLOR_COUNT]
+                };
+                if on && brightness.iter().all(|value| *value == 0) {
+                    return Err("LED has no supported color".into());
                 }
+                let params = EcParamsLedControl {
+                    led_id,
+                    flags: 0,
+                    brightness,
+                };
                 self.cmd(1, EC_CMD_LED_CONTROL, as_bytes(&params), EC_LED_COLOR_COUNT)?;
                 Ok(())
             }
-            Transport::Ectool => {
-                execute::run_ectool(&["led", "power", if on { "on" } else { "off" }]).map(|_| ())
-            }
+            Transport::Ectool => execute::run_ectool(&[
+                "led",
+                "power",
+                if on { "auto" } else { "off" },
+            ])
+            .map(|_| ()),
             _ => unreachable!("native transport is handled above"),
         }
     }

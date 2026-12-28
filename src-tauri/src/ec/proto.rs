@@ -124,6 +124,14 @@ pub const EC_PWM_MAX_DUTY: u32 = 0xffff;
 pub const EC_LED_COLOR_COUNT: usize = 6;
 pub const EC_LED_FLAG_QUERY: u8 = 1;
 pub const EC_LED_FLAG_AUTO: u8 = 2;
+pub const EC_LED_ID_BATTERY: u8 = 0;
+pub const EC_LED_ID_POWER: u8 = 1;
+pub const EC_LED_COLOR_RED: usize = 0;
+pub const EC_LED_COLOR_GREEN: usize = 1;
+pub const EC_LED_COLOR_BLUE: usize = 2;
+pub const EC_LED_COLOR_YELLOW: usize = 3;
+pub const EC_LED_COLOR_WHITE: usize = 4;
+pub const EC_LED_COLOR_AMBER: usize = 5;
 
 /// Host commands the GUI may send. Flash, reboot, GPIO, I2C, CBI write,
 /// battery cutoff, and raw passthrough stay off this list.
