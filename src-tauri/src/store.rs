@@ -182,6 +182,10 @@ pub fn get(key: &str) -> String {
     with_store(|store| get_from(&store.data, &current_board(), key))
 }
 
+pub fn start_maximized() -> bool {
+    get("start_maximized") != "false"
+}
+
 pub fn boot_stamp() -> String {
     #[cfg(target_os = "linux")]
     {
@@ -302,5 +306,15 @@ mod tests {
         assert_eq!(get_from(&data, "Banshee", "fan_mode"), "");
         assert_eq!(get_from(&data, "Redrix", "fan_mode"), "auto");
         assert_eq!(get_from(&data, "Redrix", "start_app_tray"), "true");
+    }
+
+    #[test]
+    fn start_maximized_defaults_on_until_disabled() {
+        let data = sample();
+        assert_eq!(get_from(&data, "Banshee", "start_maximized"), "");
+        let mut disabled = sample();
+        disabled.insert("start_maximized".into(), Value::String("false".into()));
+        assert_eq!(get_from(&disabled, "Banshee", "start_maximized"), "false");
+        assert_eq!(get_from(&disabled, "Redrix", "start_maximized"), "false");
     }
 }

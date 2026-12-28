@@ -53,6 +53,7 @@
         "title": "Chrultrabook Tools",
         "width": 980,
         "height": 700,
+        "maximized": true,
         "maximizable": true,
         "resizable": true,
         "zoomHotkeysEnabled": true,

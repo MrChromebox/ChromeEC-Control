@@ -13,6 +13,7 @@ import { Capabilities } from "../../models";
 export class SettingsPageComponent implements OnInit, OnDestroy {
   caps: Capabilities | null = null;
   autostart = false;
+  startMaximized = true;
   startTray = false;
   closeTray = false;
   fanBoot = false;
@@ -32,6 +33,7 @@ export class SettingsPageComponent implements OnInit, OnDestroy {
       this.autostart = false;
     }
     try {
+      this.startMaximized = (await this.ec.storageGet("start_maximized")) !== "false";
       this.startTray = (await this.ec.storageGet("start_app_tray")) === "true";
       this.closeTray = (await this.ec.storageGet("app_tray")) === "true";
       this.fanBoot = (await this.ec.storageGet("fan_boot")) === "true";
@@ -48,6 +50,7 @@ export class SettingsPageComponent implements OnInit, OnDestroy {
     this.statusBar.clear();
     try {
       await this.ec.autostart(this.autostart);
+      await this.ec.storageSet("start_maximized", String(this.startMaximized));
       await this.ec.storageSet("start_app_tray", String(this.startTray));
       await this.ec.storageSet("app_tray", String(this.closeTray));
       const fanBoot = this.caps?.connected && !this.caps.fans ? false : this.fanBoot;

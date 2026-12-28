@@ -429,9 +429,13 @@ fn main() {
         .manage(AppState { ec: ec.clone() })
         .plugin(tauri_plugin_process::init())
         .setup(move |app| {
-            let start_app_in_tray = store::get("start_app_tray");
-            if start_app_in_tray == "true" {
-                if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window("main") {
+                if store::start_maximized() {
+                    let _ = window.maximize();
+                } else {
+                    let _ = window.unmaximize();
+                }
+                if store::get("start_app_tray") == "true" {
                     let _ = window.hide();
                 }
             }
