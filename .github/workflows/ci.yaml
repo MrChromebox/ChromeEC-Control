@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 3.X.X
+      - 4.x.x
   pull_request:
   workflow_dispatch:
 
