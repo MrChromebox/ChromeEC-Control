@@ -1,7 +1,7 @@
-import { Component, OnInit, inject } from "@angular/core";
+import { ChangeDetectorRef, Component, inject } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
-import { Capabilities, CbiEntry } from "../../models";
+import { StatusBarService } from "../../services/status-bar.service";
 
 @Component({
   selector: "app-diagnostics-page",
@@ -9,9 +9,7 @@ import { Capabilities, CbiEntry } from "../../models";
   templateUrl: "./diagnostics-page.component.html",
   styleUrl: "./diagnostics-page.component.scss",
 })
-export class DiagnosticsPageComponent implements OnInit {
-  caps: Capabilities | null = null;
-  cbi: CbiEntry[] = [];
+export class DiagnosticsPageComponent {
   selected = "EC Console Log";
   output = "";
   options = [
@@ -29,22 +27,18 @@ export class DiagnosticsPageComponent implements OnInit {
   ];
 
   private readonly ec = inject(EcService);
-
-  async ngOnInit() {
-    this.caps = this.ec.caps$.value;
-    try {
-      this.cbi = await this.ec.cbi();
-    } catch {
-      this.cbi = [];
-    }
-  }
+  private readonly statusBar = inject(StatusBarService);
+  private readonly cdr = inject(ChangeDetectorRef);
 
   async run() {
+    this.statusBar.clear();
     try {
       this.output = await this.ec.diagnostics(this.selected);
     } catch (err) {
+      this.statusBar.error(String(err));
       this.output = String(err);
     }
+    this.cdr.detectChanges();
   }
 
   async copy() {
@@ -55,5 +49,6 @@ export class DiagnosticsPageComponent implements OnInit {
     const text = await this.ec.supportBundle();
     this.output = text;
     await this.ec.saveFile("chrultrabook-support.json", text);
+    this.cdr.detectChanges();
   }
 }
