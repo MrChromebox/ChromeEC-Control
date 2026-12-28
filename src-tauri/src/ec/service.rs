@@ -30,7 +30,7 @@ impl EcService {
         let service = Arc::new(Self {
             client: Mutex::new(None),
             caps: Mutex::new(Capabilities::default()),
-            fan_mode: Mutex::new(FanMode::Default),
+            fan_mode: Mutex::new(fan_mode_from_store()),
             curve: Mutex::new(vec![0, 10, 25, 40, 60, 80, 95, 100, 100, 100, 100, 100]),
             last_heartbeat: Mutex::new(Instant::now()),
             last_duty: Mutex::new(0),
@@ -104,12 +104,25 @@ impl EcService {
         if missing {
             self.reconnect();
         }
-        self.client
+        let mut snapshot = self
+            .client
             .lock()
             .unwrap()
             .as_ref()
             .map(|c| c.snapshot())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // Older ECs can enable thermal auto but cannot report it. Use the
+        // last applied fan mode so overview Auto matches the Fans page.
+        let fallback_auto = matches!(
+            *self.fan_mode.lock().unwrap(),
+            FanMode::Default | FanMode::Auto
+        );
+        for fan in &mut snapshot.fans {
+            if fan.auto.is_none() {
+                fan.auto = Some(fallback_auto);
+            }
+        }
+        snapshot
     }
 
     pub fn set_fan_mode(&self, mode: &str, curve: Option<Vec<u8>>) -> Result<(), String> {
@@ -172,6 +185,7 @@ impl EcService {
     }
 
     pub fn reapply_after_resume(&self) {
+        *self.fan_mode.lock().unwrap() = fan_mode_from_store();
         let mode = store::get("fan_mode");
         if mode == "custom" {
             let _ = self.set_fan_mode("custom", None);
@@ -187,5 +201,14 @@ impl EcService {
                 let _ = self.with_client(|c| c.set_charge_limits(lower, upper));
             }
         }
+    }
+}
+
+fn fan_mode_from_store() -> FanMode {
+    match store::get("fan_mode").as_str() {
+        "auto" => FanMode::Auto,
+        "custom" => FanMode::Custom,
+        "max" => FanMode::Max,
+        _ => FanMode::Default,
     }
 }
