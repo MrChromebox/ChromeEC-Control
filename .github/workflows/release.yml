@@ -113,7 +113,6 @@ jobs:
           name: ${{ steps.version.outputs.tag }}
           tag_name: ${{ steps.version.outputs.tag }}
           draft: true
-          update_draft: true
           files: |
             # Windows
             src-tauri/target/release/bundle/msi/*.msi
