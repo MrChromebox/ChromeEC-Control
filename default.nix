@@ -4,7 +4,7 @@
   rustPlatform,
   importNpmLock,
   cargo-tauri,
-  nodejs,
+  nodejs_22,
   pkg-config,
   wrapGAppsHook4,
   python3,
@@ -44,7 +44,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   nativeBuildInputs = [
     cargo-tauri.hook
-    nodejs
+    nodejs_22
     importNpmLock.npmConfigHook
     pkg-config
     wrapGAppsHook4
