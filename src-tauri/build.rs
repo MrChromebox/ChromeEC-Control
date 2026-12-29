@@ -10,8 +10,14 @@ fn main() {
 fn git_describe() -> String {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
     let repo = manifest_dir.parent().unwrap_or(&manifest_dir);
-    println!("cargo:rerun-if-changed={}", repo.join(".git/HEAD").display());
-    println!("cargo:rerun-if-changed={}", repo.join(".git/index").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo.join(".git/HEAD").display()
+    );
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo.join(".git/index").display()
+    );
     let output = Command::new("git")
         .args(["-c", "safe.directory=*", "describe", "--tags", "--dirty"])
         .current_dir(repo)

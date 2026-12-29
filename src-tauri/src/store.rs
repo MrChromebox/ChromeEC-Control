@@ -342,7 +342,11 @@ mod tests {
     #[test]
     fn charge_current_from_another_boot_is_stale() {
         assert!(charge_current_stamp_stale("old-boot", "1500", "new-boot"));
-        assert!(!charge_current_stamp_stale("same-boot", "1500", "same-boot"));
+        assert!(!charge_current_stamp_stale(
+            "same-boot",
+            "1500",
+            "same-boot"
+        ));
         assert!(!charge_current_stamp_stale("", "", "same-boot"));
         assert!(charge_current_stamp_stale("same-boot", "1500", ""));
     }

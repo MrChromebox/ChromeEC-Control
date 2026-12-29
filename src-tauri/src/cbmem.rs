@@ -290,7 +290,9 @@ fn find_banner(haystack: &[u8], stage: &[u8]) -> Option<usize> {
     while i + 2 < haystack.len() {
         if haystack[i] == b'\n' && haystack[i + 1] == b'\n' {
             let mut p = i + 2;
-            if p < haystack.len() && haystack[p] != b'\n' && !haystack[p..].starts_with(b"coreboot-")
+            if p < haystack.len()
+                && haystack[p] != b'\n'
+                && !haystack[p..].starts_with(b"coreboot-")
             {
                 p += 1;
             }
@@ -392,16 +394,17 @@ fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c)
 }
 
-
 #[cfg(windows)]
 mod windows {
     use super::*;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::sync::Mutex;
-    use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{
+        GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
+    };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, ReadFile, WriteFile, FILE_FLAG_NO_BUFFERING, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        OPEN_EXISTING,
+        CreateFileW, ReadFile, WriteFile, FILE_FLAG_NO_BUFFERING, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_EXISTING,
     };
     use winreg::enums::*;
     use winreg::RegKey;

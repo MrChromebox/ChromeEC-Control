@@ -2,11 +2,7 @@
 //! Names come from coreboot `timestamp_serialized.h`.
 
 pub fn fill_descriptions(output: &str) -> String {
-    output
-        .lines()
-        .map(fill_line)
-        .collect::<Vec<_>>()
-        .join("\n")
+    output.lines().map(fill_line).collect::<Vec<_>>().join("\n")
 }
 
 fn fill_line(line: &str) -> String {

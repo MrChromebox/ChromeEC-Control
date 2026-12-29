@@ -1,14 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod activity_light;
+mod cbmem;
 mod custom_fan;
 mod ec;
 mod execute;
 mod keyboard_remap;
-mod cbmem;
-mod timestamps;
 mod save_to_files;
 mod store;
+mod timestamps;
 
 use crate::ec::client::{board_name, Capabilities, CbiEntry, StatusSnapshot, UsbPortStatus};
 use crate::ec::service::EcService;
@@ -70,9 +70,7 @@ fn set_fan_mode(
             store::set("fan_duty", &duty.to_string());
         }
     }
-    state
-        .ec
-        .set_fan_mode(&mode, curve, custom_kind, rpm, duty)
+    state.ec.set_fan_mode(&mode, curve, custom_kind, rpm, duty)
 }
 
 #[tauri::command(async)]
