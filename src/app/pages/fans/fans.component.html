@@ -38,81 +38,83 @@
       }
     }
   </div>
-  <div class="block">
-    <h2>Mode</h2>
-    <div class="modes">
-      <button type="button" (click)="apply('default')" [class.active]="mode === 'default'">Default</button>
-      <button type="button" (click)="apply('auto')" [class.active]="mode === 'auto'">Auto</button>
-      <button type="button" (click)="apply('custom')" [class.active]="mode === 'custom'">Custom</button>
-    </div>
-    @if (mode === "custom") {
+  @if (status?.fans?.length) {
+    <div class="block">
+      <h2>Mode</h2>
       <div class="modes">
-        @if (caps?.fan_rpm_control) {
-          <button type="button" (click)="selectCustom('rpm')" [class.active]="customKind === 'rpm'">RPM</button>
-        }
-        @if (caps?.fan_duty_control) {
-          <button type="button" (click)="selectCustom('duty')" [class.active]="customKind === 'duty'">Duty</button>
-          <button type="button" (click)="selectCustom('curve')" [class.active]="customKind === 'curve'">Curve</button>
-        }
+        <button type="button" (click)="apply('default')" [class.active]="mode === 'default'">Default</button>
+        <button type="button" (click)="apply('auto')" [class.active]="mode === 'auto'">Auto</button>
+        <button type="button" (click)="apply('custom')" [class.active]="mode === 'custom'">Custom</button>
       </div>
-    }
-  </div>
-  @if (mode === "custom" && customKind === "rpm" && caps?.fan_rpm_control) {
-    <div class="block">
-      <h2>Fixed RPM</h2>
-      <div class="set-row">
-        <label>
-          Target RPM
-          <input type="number" min="0" max="10000" [(ngModel)]="targetRpm" />
-        </label>
-        <button type="button" (click)="applyCustom()">Apply</button>
-      </div>
-    </div>
-  }
-  @if (mode === "custom" && customKind === "duty" && caps?.fan_duty_control) {
-    <div class="block">
-      <h2>Fixed duty</h2>
-      <div class="set-row">
-        <label>
-          Duty cycle
-          <input type="number" min="0" max="100" [(ngModel)]="dutyPercent" />
-        </label>
-        <button type="button" (click)="applyCustom()">Apply</button>
-      </div>
-    </div>
-  }
-  @if (mode === "custom" && customKind === "curve" && caps?.fan_duty_control) {
-    <div class="block">
-      <h2>Profiles</h2>
-      <label>
-        Profile
-        <select [(ngModel)]="selected" (ngModelChange)="selectProfile()">
-          @for (profile of profiles; track profile.id; let i = $index) {
-            <option [ngValue]="i">{{ profile.name }}</option>
+      @if (mode === "custom") {
+        <div class="modes">
+          @if (caps?.fan_rpm_control) {
+            <button type="button" (click)="selectCustom('rpm')" [class.active]="customKind === 'rpm'">RPM</button>
           }
-        </select>
-      </label>
-      <div class="profile-actions">
-        <button type="button" (click)="addProfile()">Add</button>
-        <button type="button" (click)="saveProfile()">Save</button>
-        <button type="button" (click)="applyCustom()">Apply</button>
-      </div>
-      @if (profiles[selected]; as profile) {
-        <div class="curve">
-          @for (value of profile.array; track $index; let i = $index) {
-            <label>
-              {{ 30 + i * 5 }}°C
-              <input type="number" min="0" max="100" [(ngModel)]="profile.array[i]" />
-            </label>
+          @if (caps?.fan_duty_control) {
+            <button type="button" (click)="selectCustom('duty')" [class.active]="customKind === 'duty'">Duty</button>
+            <button type="button" (click)="selectCustom('curve')" [class.active]="customKind === 'curve'">Curve</button>
           }
         </div>
       }
-      <div class="bars">
-        @for (value of curve(); track $index) {
-          <span [style.height.%]="value"></span>
-        }
-      </div>
     </div>
+    @if (mode === "custom" && customKind === "rpm" && caps?.fan_rpm_control) {
+      <div class="block">
+        <h2>Fixed RPM</h2>
+        <div class="set-row">
+          <label>
+            Target RPM
+            <input type="number" min="0" max="10000" [(ngModel)]="targetRpm" />
+          </label>
+          <button type="button" (click)="applyCustom()">Apply</button>
+        </div>
+      </div>
+    }
+    @if (mode === "custom" && customKind === "duty" && caps?.fan_duty_control) {
+      <div class="block">
+        <h2>Fixed duty</h2>
+        <div class="set-row">
+          <label>
+            Duty cycle
+            <input type="number" min="0" max="100" [(ngModel)]="dutyPercent" />
+          </label>
+          <button type="button" (click)="applyCustom()">Apply</button>
+        </div>
+      </div>
+    }
+    @if (mode === "custom" && customKind === "curve" && caps?.fan_duty_control) {
+      <div class="block">
+        <h2>Profiles</h2>
+        <label>
+          Profile
+          <select [(ngModel)]="selected" (ngModelChange)="selectProfile()">
+            @for (profile of profiles; track profile.id; let i = $index) {
+              <option [ngValue]="i">{{ profile.name }}</option>
+            }
+          </select>
+        </label>
+        <div class="profile-actions">
+          <button type="button" (click)="addProfile()">Add</button>
+          <button type="button" (click)="saveProfile()">Save</button>
+          <button type="button" (click)="applyCustom()">Apply</button>
+        </div>
+        @if (profiles[selected]; as profile) {
+          <div class="curve">
+            @for (value of profile.array; track $index; let i = $index) {
+              <label>
+                {{ 30 + i * 5 }}°C
+                <input type="number" min="0" max="100" [(ngModel)]="profile.array[i]" />
+              </label>
+            }
+          </div>
+        }
+        <div class="bars">
+          @for (value of curve(); track $index) {
+            <span [style.height.%]="value"></span>
+          }
+        </div>
+      </div>
+    }
   }
 </section>
 </div>

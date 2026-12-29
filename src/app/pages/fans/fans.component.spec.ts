@@ -2,15 +2,18 @@ import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FansComponent } from "./fans.component";
 import { EcService } from "../../services/ec.service";
 import { fakeCaps, fakeEc, fakeStatus } from "../../testing/ec-fakes";
-import { Capabilities } from "../../models";
+import { Capabilities, StatusSnapshot } from "../../models";
 
 describe("FansComponent", () => {
   let fixture: ComponentFixture<FansComponent>;
   let ec: ReturnType<typeof fakeEc>;
 
-  async function render(caps: Capabilities = fakeCaps()) {
+  async function render(
+    caps: Capabilities = fakeCaps(),
+    status: StatusSnapshot = fakeStatus(),
+  ) {
     await TestBed.resetTestingModule();
-    ec = fakeEc({ caps, status: fakeStatus() });
+    ec = fakeEc({ caps, status });
     await TestBed.configureTestingModule({
       imports: [FansComponent],
       providers: [{ provide: EcService, useValue: ec }],
@@ -64,5 +67,19 @@ describe("FansComponent", () => {
     expect(labels).toContain("RPM");
     expect(labels).not.toContain("Duty");
     expect(labels).not.toContain("Curve");
+  });
+
+  it("hides mode options when no fan is present", async () => {
+    const status = fakeStatus();
+    status.fans = [];
+    await render(fakeCaps({ fans: false, fan_count: 0 }), status);
+    expect(text()).toContain("Not Present");
+    const labels = Array.from(
+      fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>,
+    ).map((button) => button.textContent?.trim());
+    expect(labels).not.toContain("Default");
+    expect(labels).not.toContain("Auto");
+    expect(labels).not.toContain("Custom");
+    expect(text()).not.toContain("Mode");
   });
 });
