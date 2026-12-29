@@ -1,5 +1,5 @@
 import { BehaviorSubject } from "rxjs";
-import { Capabilities, StatusSnapshot } from "../models";
+import { Capabilities, FanProfile, StatusSnapshot } from "../models";
 
 export function fakeCaps(overrides: Partial<Capabilities> = {}): Capabilities {
   return {
@@ -107,7 +107,7 @@ export function fakeEc(options: {
     clearChargeLimits: jasmine.createSpy("clearChargeLimits").and.resolveTo(undefined),
     setChargeCurrent: jasmine.createSpy("setChargeCurrent").and.resolveTo(undefined),
     setFanMode: jasmine.createSpy("setFanMode").and.resolveTo(undefined),
-    loadProfiles: async () => [],
+    loadProfiles: async (): Promise<FanProfile[]> => [],
     saveProfiles: jasmine.createSpy("saveProfiles").and.resolveTo(undefined),
     storageGet: async () => "",
     storageSet: jasmine.createSpy("storageSet").and.resolveTo(undefined),

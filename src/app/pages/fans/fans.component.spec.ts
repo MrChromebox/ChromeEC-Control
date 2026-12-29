@@ -2,7 +2,22 @@ import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FansComponent } from "./fans.component";
 import { EcService } from "../../services/ec.service";
 import { fakeCaps, fakeEc, fakeStatus } from "../../testing/ec-fakes";
-import { Capabilities, StatusSnapshot } from "../../models";
+import { Capabilities, FanProfile, StatusSnapshot } from "../../models";
+
+const DEFAULT_PROFILES: FanProfile[] = [
+  {
+    id: 0,
+    name: "Default",
+    array: [0, 10, 25, 40, 60, 80, 95, 100, 100, 100, 100, 100],
+    selected: true,
+  },
+  {
+    id: 1,
+    name: "Aggressive",
+    array: [0, 10, 40, 50, 60, 90, 100, 100, 100, 100, 100, 100],
+    selected: false,
+  },
+];
 
 describe("FansComponent", () => {
   let fixture: ComponentFixture<FansComponent>;
@@ -10,10 +25,15 @@ describe("FansComponent", () => {
 
   async function render(
     caps: Capabilities = fakeCaps(),
-    status: StatusSnapshot = fakeStatus(),
+    status: StatusSnapshot = fakeStatus({ max_temp: 52 }),
   ) {
     await TestBed.resetTestingModule();
     ec = fakeEc({ caps, status });
+    ec.loadProfiles = async () =>
+      DEFAULT_PROFILES.map((profile) => ({
+        ...profile,
+        array: [...profile.array],
+      }));
     await TestBed.configureTestingModule({
       imports: [FansComponent],
       providers: [{ provide: EcService, useValue: ec }],
@@ -25,8 +45,17 @@ describe("FansComponent", () => {
     fixture.detectChanges();
   }
 
+  afterEach(() => {
+    fixture?.destroy();
+  });
+
   function text(): string {
     return fixture.nativeElement.textContent as string;
+  }
+
+  async function openCurveEditor() {
+    await fixture.componentInstance.apply("custom");
+    fixture.detectChanges();
   }
 
   it("offers Default, Auto, and Custom without a Max override", async () => {
@@ -61,12 +90,10 @@ describe("FansComponent", () => {
     const page = fixture.componentInstance;
     await page.apply("custom");
     fixture.detectChanges();
-    const labels = Array.from(
-      fixture.nativeElement.querySelectorAll("button") as NodeListOf<HTMLButtonElement>,
-    ).map((button) => button.textContent?.trim());
-    expect(labels).toContain("RPM");
-    expect(labels).not.toContain("Duty");
-    expect(labels).not.toContain("Curve");
+    const options = Array.from(
+      fixture.nativeElement.querySelectorAll(".custom-kind option") as NodeListOf<HTMLOptionElement>,
+    ).map((option) => option.textContent?.trim());
+    expect(options).toEqual(["RPM"]);
   });
 
   it("hides mode options when no fan is present", async () => {
@@ -81,5 +108,66 @@ describe("FansComponent", () => {
     expect(labels).not.toContain("Auto");
     expect(labels).not.toContain("Custom");
     expect(text()).not.toContain("Mode");
+  });
+
+  it("shows a drag curve editor instead of duty number boxes", async () => {
+    await render();
+    await openCurveEditor();
+    expect(text()).toContain("Custom type");
+    expect(text()).toContain("Duty versus temperature");
+    expect(text()).toContain("52 °C");
+    expect(text()).toContain("Selected 30 °C");
+    expect(fixture.nativeElement.querySelectorAll("circle.point").length).toBe(12);
+    expect(fixture.nativeElement.querySelectorAll(".curve input").length).toBe(0);
+    expect(fixture.nativeElement.querySelector(".bars")).toBeNull();
+  });
+
+  it("changes a curve point with the keyboard", async () => {
+    await render();
+    await openCurveEditor();
+    const point = fixture.nativeElement.querySelector("circle.point") as SVGCircleElement;
+    point.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.curve()[0]).toBe(1);
+    expect(text()).toContain("Selected 30 °C · 1%");
+  });
+
+  it("drags a curve point to a new duty", async () => {
+    await render();
+    await openCurveEditor();
+    const svg = fixture.nativeElement.querySelector(".curve-plot svg") as SVGSVGElement;
+    spyOn(svg, "getBoundingClientRect").and.returnValue({
+      top: 0,
+      height: 280,
+      bottom: 280,
+      left: 0,
+      right: 640,
+      width: 640,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const point = fixture.nativeElement.querySelectorAll("circle.point")[4] as SVGCircleElement;
+    point.dispatchEvent(
+      new PointerEvent("pointerdown", { clientY: 130, pointerId: 1, bubbles: true }),
+    );
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedPoint).toBe(4);
+    expect(fixture.componentInstance.curve()[4]).toBe(50);
+  });
+
+  it("applies the edited curve", async () => {
+    await render();
+    await openCurveEditor();
+    const point = fixture.nativeElement.querySelector("circle.point") as SVGCircleElement;
+    point.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    fixture.detectChanges();
+    await fixture.componentInstance.applyCustom();
+    expect(ec.setFanMode).toHaveBeenCalledWith("custom", {
+      curve: [1, 10, 25, 40, 60, 80, 95, 100, 100, 100, 100, 100],
+      customKind: "curve",
+      rpm: undefined,
+      duty: undefined,
+    });
   });
 });

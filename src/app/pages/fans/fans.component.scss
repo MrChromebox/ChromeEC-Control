@@ -67,6 +67,15 @@ p {
   margin: 8px 0;
 }
 
+.custom-kind {
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  margin: 18px 0 4px;
+  color: #b8b8bc;
+  font-size: 0.85rem;
+}
+
 button,
 select,
 input {
@@ -98,25 +107,72 @@ button.active {
   width: 120px;
 }
 
-.curve {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
-  gap: 8px;
-  margin: 12px 0;
+.hint,
+.point-readout {
+  margin: 8px 0 0;
+  color: #b8b8bc;
+  font-size: 0.85rem;
 }
 
-.bars {
+.curve-plot {
+  margin: 12px 0 0;
+  max-width: 960px;
+}
+
+.curve-plot-meta {
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: 80px;
-  margin-bottom: 12px;
+  justify-content: space-between;
+  gap: 12px;
+  color: #b8b8bc;
+  font-size: 0.85rem;
+  margin-bottom: 6px;
 }
 
-.bars span {
-  flex: 1;
-  background: #6aa84f;
-  min-height: 2px;
+.curve-plot svg {
+  display: block;
+  width: 100%;
+  max-width: 960px;
+  height: auto;
+  aspect-ratio: 640 / 280;
+  background: #1a1a1c;
+  border-radius: 6px;
+  touch-action: none;
+}
+
+.curve-plot .grid {
+  stroke: #333336;
+}
+
+.curve-plot .axis,
+.curve-plot .axis-label {
+  fill: #b8b8bc;
+  font-size: 11px;
+}
+
+.curve-plot .curve-line {
+  fill: none;
+  stroke: #6aa84f;
+  stroke-width: 2;
+}
+
+.curve-plot .point {
+  fill: #222224;
+  stroke: #6aa84f;
+  stroke-width: 2;
+  cursor: ns-resize;
+}
+
+.curve-plot .point.selected {
+  fill: #6aa84f;
+}
+
+.curve-plot .crosshair {
+  stroke: #6a9fd8;
+  stroke-dasharray: 4 4;
+}
+
+.curve-plot .live-dot {
+  fill: #6a9fd8;
 }
 
 .rpm-graph {

@@ -47,15 +47,18 @@
         <button type="button" (click)="apply('custom')" [class.active]="mode === 'custom'">Custom</button>
       </div>
       @if (mode === "custom") {
-        <div class="modes">
-          @if (caps?.fan_rpm_control) {
-            <button type="button" (click)="selectCustom('rpm')" [class.active]="customKind === 'rpm'">RPM</button>
-          }
-          @if (caps?.fan_duty_control) {
-            <button type="button" (click)="selectCustom('duty')" [class.active]="customKind === 'duty'">Duty</button>
-            <button type="button" (click)="selectCustom('curve')" [class.active]="customKind === 'curve'">Curve</button>
-          }
-        </div>
+        <label class="custom-kind">
+          Custom type
+          <select [ngModel]="customKind" (ngModelChange)="selectCustom($event)">
+            @if (caps?.fan_rpm_control) {
+              <option value="rpm">RPM</option>
+            }
+            @if (caps?.fan_duty_control) {
+              <option value="duty">Duty</option>
+              <option value="curve">Curve</option>
+            }
+          </select>
+        </label>
       }
     </div>
     @if (mode === "custom" && customKind === "rpm" && caps?.fan_rpm_control) {
@@ -98,21 +101,69 @@
           <button type="button" (click)="saveProfile()">Save</button>
           <button type="button" (click)="applyCustom()">Apply</button>
         </div>
-        @if (profiles[selected]; as profile) {
-          <div class="curve">
-            @for (value of profile.array; track $index; let i = $index) {
-              <label>
-                {{ 30 + i * 5 }}°C
-                <input type="number" min="0" max="100" [(ngModel)]="profile.array[i]" />
-              </label>
-            }
-          </div>
+        @if (curve().length) {
+          <p class="hint">Drag a point up or down. Left and right arrows move between points. Up and down change duty.</p>
+          <figure class="curve-plot">
+            <div class="curve-plot-meta">
+              <span>Duty versus temperature</span>
+              @if (liveTemp() !== null) {
+                <span>{{ liveTemp() }} °C · {{ liveDuty() }}%@if (liveRpm() !== null) { · {{ liveRpm() }} RPM}</span>
+              }
+            </div>
+            <svg
+              [attr.viewBox]="'0 0 ' + plot.width + ' ' + plot.height"
+              role="img"
+              aria-label="Fan duty curve from 30 to 85 degrees Celsius"
+              (pointermove)="onPlotPointerMove($event)"
+              (pointerup)="onPlotPointerUp()"
+              (pointercancel)="onPlotPointerUp()"
+            >
+              @for (tick of dutyTicks; track tick) {
+                <line
+                  class="grid"
+                  [attr.x1]="plot.left"
+                  [attr.x2]="plot.width - plot.right"
+                  [attr.y1]="dutyY(tick)"
+                  [attr.y2]="dutyY(tick)"
+                />
+                <text class="axis" [attr.x]="plot.left - 8" [attr.y]="dutyY(tick) + 4" text-anchor="end">{{ tick }}</text>
+              }
+              @for (temp of curveTemps; track temp) {
+                <text class="axis" [attr.x]="tempX(temp)" [attr.y]="plot.height - 12" text-anchor="middle">{{ temp }}</text>
+              }
+              <text class="axis-label" [attr.x]="(plot.left + plot.width - plot.right) / 2" [attr.y]="plot.height - 1" text-anchor="middle">Temperature (°C)</text>
+              <text class="axis-label" transform="rotate(-90)" [attr.x]="-plot.height / 2" y="12" text-anchor="middle">Duty (%)</text>
+              <path class="curve-line" [attr.d]="curvePath()" />
+              @if (liveTemp() !== null && liveDuty() !== null) {
+                <line class="crosshair" [attr.x1]="tempX(liveTemp() ?? 30)" [attr.x2]="tempX(liveTemp() ?? 30)" [attr.y1]="plot.top" [attr.y2]="plot.height - plot.bottom" />
+                <line class="crosshair" [attr.x1]="plot.left" [attr.x2]="plot.width - plot.right" [attr.y1]="dutyY(liveDuty() ?? 0)" [attr.y2]="dutyY(liveDuty() ?? 0)" />
+                <circle class="live-dot" [attr.cx]="tempX(liveTemp() ?? 30)" [attr.cy]="dutyY(liveDuty() ?? 0)" r="5" />
+              }
+              @for (duty of curve(); track $index; let i = $index) {
+                <circle
+                  class="point"
+                  [class.selected]="selectedPoint === i"
+                  [attr.cx]="tempX(curveTemps[i])"
+                  [attr.cy]="dutyY(duty)"
+                  r="7"
+                  tabindex="0"
+                  role="slider"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  [attr.aria-valuenow]="duty"
+                  [attr.aria-label]="curveTemps[i] + ' °C duty'"
+                  (pointerdown)="onPointPointerDown(i, $event)"
+                  (pointermove)="onPlotPointerMove($event)"
+                  (pointerup)="onPlotPointerUp()"
+                  (pointercancel)="onPlotPointerUp()"
+                  (focus)="selectPoint(i)"
+                  (keydown)="onPointKeydown(i, $event)"
+                />
+              }
+            </svg>
+          </figure>
+          <p class="point-readout">Selected {{ curveTemps[selectedPoint] }} °C · {{ curve()[selectedPoint] }}%</p>
         }
-        <div class="bars">
-          @for (value of curve(); track $index) {
-            <span [style.height.%]="value"></span>
-          }
-        </div>
       </div>
     }
   }

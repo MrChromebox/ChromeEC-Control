@@ -3,6 +3,16 @@ import { FormsModule } from "@angular/forms";
 import { EcService } from "../../services/ec.service";
 import { StatusBarService } from "../../services/status-bar.service";
 import { Capabilities, FanProfile, StatusSnapshot } from "../../models";
+import {
+  CURVE_PLOT,
+  CURVE_TEMPS,
+  clampDuty,
+  curvePath,
+  dutyAtTemp,
+  dutyFromClientY,
+  dutyY,
+  tempX,
+} from "./fan-curve";
 
 const RPM_HISTORY = 120;
 const GRAPH_WIDTH = 600;
@@ -46,27 +56,35 @@ export class FansComponent implements OnInit, OnDestroy {
   profiles: FanProfile[] = [];
   selected = 0;
   rpmHistory: { index: number; samples: number[] }[] = [];
+  selectedPoint = 0;
   readonly graphWidth = GRAPH_WIDTH;
   readonly graphHeight = GRAPH_HEIGHT;
   readonly graphMaxRpm = GRAPH_MAX_RPM;
+  readonly curveTemps = CURVE_TEMPS;
+  readonly plot = CURVE_PLOT;
+  readonly dutyTicks = [0, 25, 50, 75, 100];
+  private dragging = false;
   private readonly ec = inject(EcService);
   private readonly statusBar = inject(StatusBarService);
   private readonly cdr = inject(ChangeDetectorRef);
   private capSub = this.ec.caps$.subscribe((caps) => {
     this.caps = caps;
     this.ensureCustomKind();
-    this.cdr.detectChanges();
+    this.cdr.markForCheck();
   });
   private sub = this.ec.status$.subscribe((status) => {
     this.status = status;
     this.recordRpm(status);
-    this.cdr.detectChanges();
+    this.cdr.markForCheck();
   });
 
   async ngOnInit() {
     try {
       this.profiles = await this.ec.loadProfiles();
     } catch {
+      this.profiles = [];
+    }
+    if (!this.profiles.length) {
       this.profiles = DEFAULT_PROFILES.map((profile) => ({
         ...profile,
         array: [...profile.array],
@@ -112,6 +130,98 @@ export class FansComponent implements OnInit, OnDestroy {
 
   curve(): number[] {
     return this.profiles[this.selected]?.array ?? [];
+  }
+
+  tempX(temp: number): number {
+    return tempX(temp);
+  }
+
+  dutyY(duty: number): number {
+    return dutyY(duty);
+  }
+
+  curvePath(): string {
+    return curvePath(this.curve());
+  }
+
+  liveTemp(): number | null {
+    return this.status?.max_temp ?? null;
+  }
+
+  liveDuty(): number | null {
+    const temp = this.liveTemp();
+    if (temp === null) {
+      return null;
+    }
+    return dutyAtTemp(temp, this.curve());
+  }
+
+  liveRpm(): number | null {
+    return this.status?.fans?.[0]?.rpm ?? null;
+  }
+
+  selectPoint(index: number) {
+    this.selectedPoint = index;
+  }
+
+  onPointPointerDown(index: number, event: PointerEvent) {
+    event.preventDefault();
+    this.selectedPoint = index;
+    this.dragging = true;
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    this.setDutyFromPointer(event);
+    this.cdr.detectChanges();
+  }
+
+  onPlotPointerMove(event: PointerEvent) {
+    if (!this.dragging) {
+      return;
+    }
+    this.setDutyFromPointer(event);
+    this.cdr.detectChanges();
+  }
+
+  onPlotPointerUp() {
+    this.dragging = false;
+  }
+
+  onPointKeydown(index: number, event: KeyboardEvent) {
+    this.selectedPoint = index;
+    if (event.key === "ArrowRight") {
+      this.selectedPoint = Math.min(this.curve().length - 1, index + 1);
+    } else if (event.key === "ArrowLeft") {
+      this.selectedPoint = Math.max(0, index - 1);
+    } else if (event.key === "ArrowUp") {
+      this.setPointDuty(index, this.curve()[index] + 1);
+    } else if (event.key === "ArrowDown") {
+      this.setPointDuty(index, this.curve()[index] - 1);
+    } else {
+      return;
+    }
+    event.preventDefault();
+    this.cdr.detectChanges();
+    const points = (event.currentTarget as Element)
+      .closest("svg")
+      ?.querySelectorAll("circle.point");
+    const next = points?.[this.selectedPoint] as SVGElement | undefined;
+    next?.focus();
+  }
+
+  private setDutyFromPointer(event: PointerEvent) {
+    const svg = (event.currentTarget as SVGElement).ownerSVGElement
+      ?? (event.currentTarget as SVGSVGElement);
+    this.setPointDuty(
+      this.selectedPoint,
+      dutyFromClientY(event.clientY, svg.getBoundingClientRect()),
+    );
+  }
+
+  private setPointDuty(index: number, duty: number) {
+    const curve = this.curve();
+    if (index < 0 || index >= curve.length) {
+      return;
+    }
+    curve[index] = clampDuty(duty);
   }
 
   private ensureCustomKind() {
