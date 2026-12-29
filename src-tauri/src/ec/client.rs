@@ -329,9 +329,10 @@ impl EcClient {
         match &self.transport {
             _ if self.is_native() => {
                 self.fill_identity(&mut caps);
-                // GET_FEATURES is the first check. A clear bit, or firmware
-                // that has no feature bitmap, still counts as supported when
-                // the host command itself is present.
+                // GET_FEATURES is authoritative when the EC returns a bitmap.
+                // Shared firmware can keep a host command for SKUs that lack
+                // the device, so a clear bit hides fans or keyboard backlight.
+                // Fall back to the command only when GET_FEATURES is missing.
                 let features = self.get_features();
                 caps.fans = self.feature_or(features, EC_FEATURE_PWM_FAN, || self.fan_supported());
                 caps.keyboard =
@@ -448,7 +449,8 @@ impl EcClient {
             _ => unreachable!("native transport is handled above"),
         }
         caps.fan_count = self.fans().len() as u8;
-        if !caps.fans && caps.fan_count > 0 {
+        if !caps.fans && caps.fan_count > 0 && (!self.is_native() || self.get_features().is_none())
+        {
             caps.fans = true;
         }
         if caps.fans {
@@ -532,10 +534,10 @@ impl EcClient {
         bit: u8,
         fallback: impl FnOnce() -> bool,
     ) -> bool {
-        if features.is_some_and(|flags| feature_set(flags, bit)) {
-            return true;
+        match features {
+            Some(_) => feature_or_command(features, bit, false),
+            None => fallback(),
         }
-        fallback()
     }
 
     /// GET_CMD_VERSIONS reports a command the EC actually registered.
@@ -564,6 +566,15 @@ impl EcClient {
         }
         self.feature_or(self.get_features(), EC_FEATURE_PWM_FAN, || {
             self.fan_supported()
+        })
+    }
+
+    fn has_keyboard_backlight(&self) -> bool {
+        if !self.is_native() {
+            return true;
+        }
+        self.feature_or(self.get_features(), EC_FEATURE_PWM_KEYB, || {
+            self.backlight_supported()
         })
     }
 
@@ -895,6 +906,9 @@ impl EcClient {
     }
 
     pub fn keyboard_backlight(&self) -> Option<u8> {
+        if !self.has_keyboard_backlight() {
+            return None;
+        }
         match &self.transport {
             _ if self.is_native() => {
                 let native = self

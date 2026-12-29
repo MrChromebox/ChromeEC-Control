@@ -39,4 +39,23 @@ describe("KeyboardPageComponent", () => {
     expect(fixture.nativeElement.querySelector("table")).not.toBeNull();
     expect(text).toContain("Save remap");
   });
+
+  it("hides the backlight slider when the SKU has no keyboard backlight", async () => {
+    await TestBed.resetTestingModule();
+    const ec = fakeEc({
+      caps: fakeCaps({ keyboard_backlight: false, top_row_control: true }),
+      status: fakeStatus(),
+    });
+    await TestBed.configureTestingModule({
+      imports: [KeyboardPageComponent],
+      providers: [{ provide: EcService, useValue: ec }],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(KeyboardPageComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain("Backlight");
+    expect(fixture.nativeElement.querySelector("input[type=range]")).toBeNull();
+  });
 });

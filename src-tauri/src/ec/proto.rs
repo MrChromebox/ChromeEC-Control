@@ -207,6 +207,16 @@ pub fn feature_set(flags: [u32; 2], bit: u8) -> bool {
     }
 }
 
+/// Trust GET_FEATURES when the EC returns a bitmap. A clear bit means the
+/// SKU lacks the device even if shared firmware still registers the host
+/// command. Probe the command only when GET_FEATURES is unavailable.
+pub fn feature_or_command(features: Option<[u32; 2]>, bit: u8, command_present: bool) -> bool {
+    match features {
+        Some(flags) => feature_set(flags, bit),
+        None => command_present,
+    }
+}
+
 pub fn c_string(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
     String::from_utf8_lossy(&bytes[..end]).trim().to_string()
@@ -784,5 +794,14 @@ mod tests {
             EC_FEATURE_PWM_FAN
         ));
         assert!(!feature_set([0, 0], EC_FEATURE_BATTERY));
+    }
+
+    #[test]
+    fn clear_feature_bit_hides_command_only_hardware() {
+        let flags = [1 << EC_FEATURE_PWM_FAN | 1 << EC_FEATURE_KEYB, 0];
+        assert!(feature_or_command(Some(flags), EC_FEATURE_PWM_FAN, false));
+        assert!(!feature_or_command(Some(flags), EC_FEATURE_PWM_KEYB, true));
+        assert!(feature_or_command(None, EC_FEATURE_PWM_KEYB, true));
+        assert!(!feature_or_command(None, EC_FEATURE_PWM_KEYB, false));
     }
 }

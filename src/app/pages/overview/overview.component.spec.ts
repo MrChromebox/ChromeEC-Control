@@ -60,4 +60,28 @@ describe("OverviewComponent", () => {
     await render(null);
     expect(fixture.nativeElement.textContent).not.toContain("Tablet mode");
   });
+
+  it("reports backlight absent when the probe says the SKU has none", async () => {
+    await TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [OverviewComponent],
+      providers: [
+        {
+          provide: EcService,
+          useValue: fakeEc({
+            caps: fakeCaps({ keyboard_backlight: false, usb_pd: false }),
+            status: fakeStatus(),
+            tablet: false,
+          }),
+        },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(OverviewComponent);
+    fixture.detectChanges();
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain("Backlight");
+    expect(fixture.nativeElement.textContent).toContain("Not Present");
+  });
 });
