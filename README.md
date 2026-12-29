@@ -6,16 +6,21 @@ macOS is unsupported in this release.
 
 ## Features
 
-- Board, SKU, EC RO/RW, and feature probe
-- Live temperatures, fan RPM, battery, and adapter status
-- Automatic, custom, and max fan modes with a backend watchdog
-- Charge idle/discharge/normal plus independent start and stop limits
-- Keyboard backlight and RGB when the board reports them
-- USB-C / PD status and S5 USB charge mode
-- Named CBI tags, EC console, coreboot logs, and a support bundle
-- Windows CrosKB remap; Linux keyboard remapping stays with desktop settings, hwdb, or keyd
+The window hides pages and controls the board does not report. A successful `GET_FEATURES` bitmap is authoritative, so a leftover host command does not show missing hardware.
 
-Firmware flashing, CBI writes, GPIO, I2C, and battery cutoff are not exposed.
+- Overview: board, EC RO/RW, chip, live tablet mode on convertibles, keyboard, thermals, fans, battery, and adapter
+- Fans: Default, Auto, and Custom (fixed RPM, fixed duty, or a temperature curve). Mode options stay hidden when no fan is present. Quitting the app leaves the current fan mode in place
+- Battery: live charge, health, and pack identity
+- Power: adapter status, idle/discharge/normal, charge start and stop limits when the EC supports them, and a charge-current limit that lasts only for this boot
+- Keyboard: backlight, RGB, and Vivaldi/Fn top-row when the board reports them. Older 8042 firmware without keyboard host commands still shows the built-in keyboard on laptop chassis
+- USB-C: per-port PD status and S5 USB charge mode
+- Diagnostics: battery, CBI, EC chip/protocol/console, panic, PD, temperatures, boot timestamps, and coreboot logs, plus a support bundle
+- Settings: autostart, tray, custom fan profile at boot, and LEDs when present
+- About: package version and `git describe --tags --dirty`
+
+Windows remaps keys through CoolStar CrosKB. Linux remapping stays with desktop settings, hwdb, or keyd.
+
+Firmware flashing, CBI writes, GPIO, I2C, battery cutoff, and a max/100% fan override are not exposed.
 
 ## Linux
 
@@ -35,7 +40,6 @@ Install the `.deb` from the release page:
 ```
 sudo apt install ./chrultrabook-tools_*_amd64.deb
 ```
-
 
 ### Fedora
 
@@ -66,7 +70,7 @@ The Nix package installs the desktop file and udev rules.
 
 1. Install CoolStar’s Chrome EC driver and tools from [coolstar/driverinstallers](https://github.com/coolstar/driverinstallers/tree/master/crosec).
 2. Install the MSI or NSIS package from the release page.
-3. Start Chrultrabook Tools. The app talks to the CoolStar CrosEC driver directly. `ectool.exe` is only a fallback if that device is unavailable. Boot timestamps and coreboot logs are read from the CoolStar cbtable driver (`\\.\BOOT0000`).
+3. Start Chrultrabook Tools. The app talks to the CoolStar CrosEC driver directly. `ectool.exe` is only a fallback if that device is unavailable. Boot timestamps and coreboot logs are read from CBMEM.
 
 If the CoolStar driver requires elevation, approve the UAC prompt for the helper tools. Keyboard remap writes `C:\Windows\System32\drivers\croskbsettings.bin` and needs administrator rights.
 
@@ -77,7 +81,7 @@ If the CoolStar driver requires elevation, approve the UAC prompt for the helper
 3. Build:
 
 ```
-git clone https://github.com/death7654/Chrultrabook-Tools.git
+git clone https://github.com/MrChromebox/Chrultrabook-Tools.git
 cd Chrultrabook-Tools
 npm install
 npm run tauri build
@@ -94,8 +98,8 @@ npm run tauri build
 | Fan / charge / kblight | yes | yes |
 | RGB | if EC reports RGBKBD | if EC reports RGBKBD |
 | Keyboard remap | desktop / hwdb / keyd | CrosKB |
-| cbmem logs | native CBMEM, then admin prompt | native cbtable driver |
+| cbmem logs | native CBMEM, then admin prompt | native CBMEM |
 
 ## License
 
-GPL-3.0: https://github.com/death7654/Chrultrabook-Tools/blob/3.X.X/LICENSE
+GPL-3.0: https://github.com/MrChromebox/Chrultrabook-Tools/blob/4.x.x/LICENSE
