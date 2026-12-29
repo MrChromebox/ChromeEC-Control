@@ -24,5 +24,9 @@
         <dd><a [href]="forumsUrl" (click)="open($event, forumsUrl)">{{ forumsUrl }}</a></dd>
       </div>
     </dl>
+    <p class="fork">
+      Inspired by/forked from:<br />
+      <a [href]="upstreamUrl" (click)="open($event, upstreamUrl)">{{ upstreamUrl }}</a>
+    </p>
   </section>
 </div>

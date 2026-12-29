@@ -34,7 +34,7 @@
     }
   },
   "projects": {
-    "chrultrabook-tools": {
+    "chrome-ec-control": {
       "projectType": "application",
       "root": "",
       "sourceRoot": "src",
@@ -43,7 +43,7 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
-            "outputPath": "dist/chrultrabook-tools",
+            "outputPath": "dist/chrome-ec-control",
             "index": "src/index.html",
             "browser": "src/main.ts",
             "statsJson": true,
@@ -88,10 +88,10 @@
           },
           "configurations": {
             "production": {
-              "buildTarget": "chrultrabook-tools:build:production"
+              "buildTarget": "chrome-ec-control:build:production"
             },
             "development": {
-              "buildTarget": "chrultrabook-tools:build:development"
+              "buildTarget": "chrome-ec-control:build:development"
             }
           },
           "defaultConfiguration": "development"

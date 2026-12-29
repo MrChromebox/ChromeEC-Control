@@ -1,7 +1,7 @@
 [package]
-name = "chrultrabook-tools"
+name = "chrome-ec-control"
 version = "4.0.0"
-description = "Chrome EC manager for Chromebooks running Windows or Linux"
+description = "Chrome EC diagnostics and tuning for Chromebooks running Windows or Linux"
 rust-version = "1.85"
 authors = ["Robinson Arysseril"]
 edition = "2021"

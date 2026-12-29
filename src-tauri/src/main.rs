@@ -160,10 +160,11 @@ fn get_git_describe() -> String {
 
 #[tauri::command]
 fn open_url(app: AppHandle, url: String) -> Result<(), String> {
-    const ALLOWED: [&str; 3] = [
-        "https://github.com/MrChromebox/Chrultrabook-Tools/releases",
-        "https://github.com/MrChromebox/Chrultrabook-Tools/issues",
+    const ALLOWED: [&str; 4] = [
+        "https://github.com/MrChromebox/ChromeEC-Control/releases",
+        "https://github.com/MrChromebox/ChromeEC-Control/issues",
         "https://forum.chrultrabook.com/",
+        "https://github.com/death7654/Chrultrabook-Tools",
     ];
     if !ALLOWED.contains(&url.as_str()) {
         return Err("URL is not allowed".into());
@@ -414,7 +415,7 @@ fn reset_remap() -> Result<(), String> {
 
 #[tauri::command]
 fn linux_keymap_help() -> String {
-    "On Linux, remap Search, Fn, and top-row keys with your desktop keyboard settings, a user hwdb file under /etc/udev/hwdb.d, or keyd. Chrultrabook Tools does not install a Windows CrosKB filter on Linux.".into()
+    "On Linux, remap Search, Fn, and top-row keys with your desktop keyboard settings, a user hwdb file under /etc/udev/hwdb.d, or keyd. ChromeEC Control does not install a Windows CrosKB filter on Linux.".into()
 }
 
 fn restore_and_exit(app: &AppHandle) {
@@ -465,7 +466,7 @@ fn main() {
             }
             ec.reapply_after_resume();
 
-            let img = IconMenuItemBuilder::new("Chrultrabook Tools")
+            let img = IconMenuItemBuilder::new("ChromeEC Control")
                 .id("app")
                 .enabled(false)
                 .icon(Image::from_bytes(include_bytes!("../icons/icon.png")).unwrap())
@@ -518,7 +519,7 @@ fn main() {
                     }
                     _ => {}
                 })
-                .tooltip("Chrultrabook Tools")
+                .tooltip("ChromeEC Control")
                 .build(app);
             Ok(())
         })

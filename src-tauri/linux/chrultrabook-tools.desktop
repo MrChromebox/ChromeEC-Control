@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=Chrultrabook Tools
-Comment=Chrome EC manager for Chromebooks running Windows or Linux
-Exec=/usr/bin/chrultrabook-tools
-Icon=chrultrabook-tools
-Terminal=false
-Type=Application
-Categories=Utility;Settings;
-StartupWMClass=chrultrabook-tools

@@ -1,6 +1,8 @@
-# Chrultrabook Tools
+# ChromeEC Control
 
-Chrultrabook Tools is a Chrome EC manager for Chromebooks running Windows or Linux. It talks to the Embedded Controller through a typed backend, keeps the GUI unprivileged, and exposes fan, charge, keyboard, USB-C, and diagnostics controls in one window.
+ChromeEC Control is a Chrome EC diagnostics and tuning utility for Chromebooks running Windows or Linux. It talks to the Embedded Controller through a typed backend, keeps the GUI unprivileged, and exposes fan, charge, keyboard, USB-C, and diagnostics controls in one window.
+
+Inspired by/forked from: https://github.com/death7654/Chrultrabook-Tools
 
 macOS is unsupported in this release.
 
@@ -38,13 +40,13 @@ Boot timestamps and coreboot logs prompt for admin rights when the unprivileged 
 Install the `.deb` from the release page:
 
 ```
-sudo apt install ./chrultrabook-tools_*_amd64.deb
+sudo apt install ./chrome-ec-control_*_amd64.deb
 ```
 
 ### Fedora
 
 ```
-sudo dnf install ./chrultrabook-tools-*.rpm
+sudo dnf install ./chrome-ec-control-*.rpm
 ```
 
 ### Arch
@@ -56,7 +58,7 @@ cd src-tauri/linux/arch
 makepkg -si
 ```
 
-The Arch package installs the already-built `chrultrabook-tools` binary, udev rules, and desktop file.
+The Arch package installs the already-built `chrome-ec-control` binary, udev rules, and desktop file.
 
 ### Nix
 
@@ -70,7 +72,7 @@ The Nix package installs the desktop file and udev rules.
 
 1. Install CoolStar’s Chrome EC driver and tools from [coolstar/driverinstallers](https://github.com/coolstar/driverinstallers/tree/master/crosec).
 2. Install the MSI or NSIS package from the release page.
-3. Start Chrultrabook Tools. The app talks to the CoolStar CrosEC driver directly. `ectool.exe` is only a fallback if that device is unavailable. Boot timestamps and coreboot logs are read from CBMEM.
+3. Start ChromeEC Control. The app talks to the CoolStar CrosEC driver directly. `ectool.exe` is only a fallback if that device is unavailable. Boot timestamps and coreboot logs are read from CBMEM.
 
 If the CoolStar driver requires elevation, approve the UAC prompt for the helper tools. Keyboard remap writes `C:\Windows\System32\drivers\croskbsettings.bin` and needs administrator rights.
 
@@ -81,8 +83,8 @@ If the CoolStar driver requires elevation, approve the UAC prompt for the helper
 3. Build:
 
 ```
-git clone https://github.com/MrChromebox/Chrultrabook-Tools.git
-cd Chrultrabook-Tools
+git clone https://github.com/MrChromebox/ChromeEC-Control.git
+cd ChromeEC-Control
 npm install
 npm run tauri build
 ```
@@ -102,4 +104,4 @@ npm run tauri build
 
 ## License
 
-GPL-3.0: https://github.com/MrChromebox/Chrultrabook-Tools/blob/4.x.x/LICENSE
+GPL-3.0: https://github.com/MrChromebox/ChromeEC-Control/blob/4.x.x/LICENSE

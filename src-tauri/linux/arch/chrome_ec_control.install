@@ -3,7 +3,9 @@ post_install() {
   gtk-update-icon-cache -q -t -f usr/share/icons/hicolor || true
   update-desktop-database -q || true
   rm -f /usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules \
-    /lib/udev/rules.d/99-chrultrabook-cros-ec.rules
+    /lib/udev/rules.d/99-chrultrabook-cros-ec.rules \
+    /usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules \
+    /lib/udev/rules.d/70-chrultrabook-cros-ec.rules
   udevadm control --reload-rules || true
   udevadm trigger --subsystem-match=misc --sysname-match=cros_ec || true
 }

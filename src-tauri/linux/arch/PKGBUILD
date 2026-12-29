@@ -1,23 +1,23 @@
-pkgname=chrultrabook-tools
+pkgname=chrome-ec-control
 pkgver=4.0.0
 pkgrel=1
-pkgdesc="Chrome EC manager for Chromebooks running Linux"
+pkgdesc="Chrome EC diagnostics and tuning for Chromebooks running Linux"
 arch=('x86_64')
-url="https://github.com/death7654/chrultrabook-tools"
+url="https://github.com/MrChromebox/ChromeEC-Control"
 license=('GPL-3.0')
 depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator' 'polkit')
 options=('!strip' '!debug')
-install=chrultrabook_tools.install
+install=chrome_ec_control.install
 source=()
 sha256sums=()
 
 package() {
-  install -Dm755 "${startdir}/../../target/release/chrultrabook-tools" \
-    "${pkgdir}/usr/bin/chrultrabook-tools"
-  install -Dm644 "${startdir}/../chrultrabook-tools.desktop" \
-    "${pkgdir}/usr/share/applications/chrultrabook-tools.desktop"
-  install -Dm644 "${startdir}/../70-chrultrabook-cros-ec.rules" \
-    "${pkgdir}/usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules"
+  install -Dm755 "${startdir}/../../target/release/chrome-ec-control" \
+    "${pkgdir}/usr/bin/chrome-ec-control"
+  install -Dm644 "${startdir}/../chrome-ec-control.desktop" \
+    "${pkgdir}/usr/share/applications/chrome-ec-control.desktop"
+  install -Dm644 "${startdir}/../70-chrome-ec-control.rules" \
+    "${pkgdir}/usr/lib/udev/rules.d/70-chrome-ec-control.rules"
   install -Dm644 "${startdir}/../../../LICENSE" \
-    "${pkgdir}/usr/share/licenses/chrultrabook-tools/LICENSE"
+    "${pkgdir}/usr/share/licenses/chrome-ec-control/LICENSE"
 }

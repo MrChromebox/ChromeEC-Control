@@ -2,7 +2,7 @@
   "build": {
     "beforeDevCommand": "npm run start",
     "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist/chrultrabook-tools/browser",
+    "frontendDist": "../dist/chrome-ec-control/browser",
     "devUrl": "http://localhost:1420"
   },
   "bundle": {
@@ -20,29 +20,29 @@
     "linux": {
       "deb": {
         "depends": ["polkitd | policykit-1"],
-        "desktopTemplate": "./linux/chrultrabook-tools.desktop",
+        "desktopTemplate": "./linux/chrome-ec-control.desktop",
         "postInstallScript": "./linux/postinst.sh",
         "files": {
-          "/usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules": "./linux/70-chrultrabook-cros-ec.rules",
-          "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
-          "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"
+          "/usr/lib/udev/rules.d/70-chrome-ec-control.rules": "./linux/70-chrome-ec-control.rules",
+          "/usr/share/doc/chrome-ec-control/README.md": "../README.md",
+          "/usr/share/licenses/chrome-ec-control/LICENSE": "../LICENSE"
         }
       },
       "rpm": {
         "depends": ["polkit"],
-        "desktopTemplate": "./linux/chrultrabook-tools.desktop",
+        "desktopTemplate": "./linux/chrome-ec-control.desktop",
         "postInstallScript": "./linux/postinst.sh",
         "files": {
-          "/usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules": "./linux/70-chrultrabook-cros-ec.rules",
-          "/usr/share/doc/chrultrabook-tools/README.md": "../README.md",
-          "/usr/share/licenses/chrultrabook-tools/LICENSE": "../LICENSE"
+          "/usr/lib/udev/rules.d/70-chrome-ec-control.rules": "./linux/70-chrome-ec-control.rules",
+          "/usr/share/doc/chrome-ec-control/README.md": "../README.md",
+          "/usr/share/licenses/chrome-ec-control/LICENSE": "../LICENSE"
         }
       }
     }
   },
-  "productName": "chrultrabook-tools",
+  "productName": "chrome-ec-control",
   "version": "4.0.0",
-  "identifier": "com.chrultrabook.tools",
+  "identifier": "com.chromeec.control",
   "plugins": {},
   "app": {
     "security": {
@@ -50,7 +50,7 @@
     },
     "windows": [
       {
-        "title": "Chrultrabook Tools",
+        "title": "ChromeEC Control",
         "width": 980,
         "height": 700,
         "maximized": true,

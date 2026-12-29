@@ -10,9 +10,11 @@ if ! getent group cros_ec >/dev/null; then
   fi
 fi
 
-# Drop the old late rule so upgrades pick up the 70- uaccess ordering.
+# Drop older rule names so upgrades pick up the 70- uaccess ordering.
 rm -f /usr/lib/udev/rules.d/99-chrultrabook-cros-ec.rules \
-  /lib/udev/rules.d/99-chrultrabook-cros-ec.rules
+  /lib/udev/rules.d/99-chrultrabook-cros-ec.rules \
+  /usr/lib/udev/rules.d/70-chrultrabook-cros-ec.rules \
+  /lib/udev/rules.d/70-chrultrabook-cros-ec.rules
 
 if command -v udevadm >/dev/null; then
   udevadm control --reload-rules || true

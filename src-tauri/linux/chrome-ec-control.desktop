@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=ChromeEC Control
+Comment=Chrome EC diagnostics and tuning for Chromebooks running Windows or Linux
+Exec=/usr/bin/chrome-ec-control
+Icon=chrome-ec-control
+Terminal=false
+Type=Application
+Categories=Utility;Settings;
+StartupWMClass=chrome-ec-control

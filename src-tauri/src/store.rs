@@ -28,11 +28,22 @@ struct Store {
 }
 
 fn store_path() -> PathBuf {
-    let mut dir = dirs_fallback();
-    dir.push("chrultrabook-tools");
+    let config = dirs_fallback();
+    let mut dir = config.clone();
+    dir.push("chrome-ec-control");
+    let mut path = dir.clone();
+    path.push("settings.json");
+    if !path.exists() {
+        let mut old = config;
+        old.push("chrultrabook-tools");
+        old.push("settings.json");
+        if old.exists() {
+            let _ = fs::create_dir_all(&dir);
+            let _ = fs::copy(&old, &path);
+        }
+    }
     let _ = fs::create_dir_all(&dir);
-    dir.push("settings.json");
-    dir
+    path
 }
 
 fn dirs_fallback() -> PathBuf {

@@ -64,7 +64,7 @@ export class DiagnosticsPageComponent {
   async bundle() {
     const text = await this.ec.supportBundle();
     this.output = text;
-    await this.ec.saveFile("chrultrabook-support.json", text);
+    await this.ec.saveFile("chrome-ec-control-support.json", text);
     this.cdr.detectChanges();
   }
 }

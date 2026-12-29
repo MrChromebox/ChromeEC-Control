@@ -25,7 +25,7 @@
   ...
 }:
 rustPlatform.buildRustPackage (finalAttrs: {
-  pname = "chrultrabook-tools";
+  pname = "chrome-ec-control";
   version = (builtins.fromJSON (builtins.readFile (finalAttrs.src + "/package-lock.json"))).version;
   src = ./.;
 
@@ -75,15 +75,15 @@ rustPlatform.buildRustPackage (finalAttrs: {
   doCheck = false;
 
   postInstall = ''
-    install -Dm644 src-tauri/linux/chrultrabook-tools.desktop \
-      $out/share/applications/chrultrabook-tools.desktop
-    install -Dm644 src-tauri/linux/70-chrultrabook-cros-ec.rules \
-      $out/lib/udev/rules.d/70-chrultrabook-cros-ec.rules
+    install -Dm644 src-tauri/linux/chrome-ec-control.desktop \
+      $out/share/applications/chrome-ec-control.desktop
+    install -Dm644 src-tauri/linux/70-chrome-ec-control.rules \
+      $out/lib/udev/rules.d/70-chrome-ec-control.rules
   '';
 
   meta = with lib; {
-    description = "User-friendly configuration utility for Chromebooks running an alternate OS ";
-    homepage = "https://github.com/death7654/Chrultrabook-Tools";
+    description = "Chrome EC diagnostics and tuning for Chromebooks running Windows or Linux";
+    homepage = "https://github.com/MrChromebox/ChromeEC-Control";
     license = licenses.gpl3;
     platforms = [
       "x86_64-linux"

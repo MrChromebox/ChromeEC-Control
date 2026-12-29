@@ -11,10 +11,11 @@ const FALLBACK_VERSION = "4.0.0";
   styleUrl: "./about-page.component.scss",
 })
 export class AboutPageComponent implements OnInit {
-  readonly name = "Chrultrabook Tools";
-  readonly releasesUrl = "https://github.com/MrChromebox/Chrultrabook-Tools/releases";
-  readonly issuesUrl = "https://github.com/MrChromebox/Chrultrabook-Tools/issues";
+  readonly name = "ChromeEC Control";
+  readonly releasesUrl = "https://github.com/MrChromebox/ChromeEC-Control/releases";
+  readonly issuesUrl = "https://github.com/MrChromebox/ChromeEC-Control/issues";
   readonly forumsUrl = "https://forum.chrultrabook.com/";
+  readonly upstreamUrl = "https://github.com/death7654/Chrultrabook-Tools";
   version = FALLBACK_VERSION;
   gitDescribe = "";
 
