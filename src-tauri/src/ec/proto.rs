@@ -626,7 +626,7 @@ impl Default for EcResponseBatteryStatic {
 }
 
 #[repr(C, packed)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct EcResponseBatteryStaticV1 {
     pub design_capacity: u16,
     pub design_voltage: u16,
@@ -635,20 +635,6 @@ pub struct EcResponseBatteryStaticV1 {
     pub model: [u8; 12],
     pub serial: [u8; 12],
     pub kind: [u8; 12],
-}
-
-impl Default for EcResponseBatteryStaticV1 {
-    fn default() -> Self {
-        Self {
-            design_capacity: 0,
-            design_voltage: 0,
-            cycle_count: 0,
-            manufacturer: [0; 12],
-            model: [0; 12],
-            serial: [0; 12],
-            kind: [0; 12],
-        }
-    }
 }
 
 #[repr(C, packed)]
@@ -749,23 +735,12 @@ pub struct EcResponseUsbPdControl {
 }
 
 #[repr(C, packed)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct EcResponseUsbPdControlV1 {
     pub enabled: u8,
     pub role: u8,
     pub polarity: u8,
     pub state: [u8; 32],
-}
-
-impl Default for EcResponseUsbPdControlV1 {
-    fn default() -> Self {
-        Self {
-            enabled: 0,
-            role: 0,
-            polarity: 0,
-            state: [0; 32],
-        }
-    }
 }
 
 #[repr(C, packed)]

@@ -152,9 +152,9 @@ impl EcService {
             // GET_FAN_TARGET_RPM still succeeds in duty mode, so the native
             // snapshot always looks like RPM. Report the control mode the
             // EC actually uses: duty for custom duty/curve, RPM otherwise.
-            if applied_mode == FanMode::Custom && custom_kind != "rpm" {
-                fan.mode = "duty".into();
-            } else if applied_mode == FanMode::Max {
+            if (applied_mode == FanMode::Custom && custom_kind != "rpm")
+                || applied_mode == FanMode::Max
+            {
                 fan.mode = "duty".into();
             } else if fan.target_rpm.is_some() {
                 fan.mode = "RPM".into();

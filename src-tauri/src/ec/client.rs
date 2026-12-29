@@ -2178,13 +2178,13 @@ fn host_builtin_keyboard() -> bool {
 fn chassis_type() -> Option<u8> {
     #[cfg(target_os = "linux")]
     {
-        return std::fs::read_to_string("/sys/class/dmi/id/chassis_type")
+        std::fs::read_to_string("/sys/class/dmi/id/chassis_type")
             .ok()
-            .and_then(|text| text.trim().parse().ok());
+            .and_then(|text| text.trim().parse().ok())
     }
     #[cfg(windows)]
     {
-        return windows_chassis_type();
+        windows_chassis_type()
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {

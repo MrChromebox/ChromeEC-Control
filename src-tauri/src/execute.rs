@@ -142,7 +142,7 @@ pub fn run_ectool(arguments: &[&str]) -> Result<String, String> {
 
 pub fn run_cbmem(arguments: &[&str]) -> Result<String, String> {
     match crate::cbmem::dump(arguments) {
-        Ok(output) => return Ok(finish_cbmem(arguments, output)),
+        Ok(output) => Ok(finish_cbmem(arguments, output)),
         Err(native_err) => {
             #[cfg(target_os = "linux")]
             {
@@ -155,15 +155,15 @@ pub fn run_cbmem(arguments: &[&str]) -> Result<String, String> {
                 if let Ok(output) = run(cbmem_path(), arguments) {
                     return Ok(finish_cbmem(arguments, output));
                 }
-                return Err(native_err);
+                Err(native_err)
             }
             #[cfg(not(target_os = "linux"))]
             {
                 let _ = native_err;
+                run(cbmem_path(), arguments).map(|text| finish_cbmem(arguments, text))
             }
         }
     }
-    run(cbmem_path(), arguments).map(|text| finish_cbmem(arguments, text))
 }
 
 #[cfg(target_os = "linux")]
