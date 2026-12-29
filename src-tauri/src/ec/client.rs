@@ -601,8 +601,11 @@ impl EcClient {
     fn keyboard_supported(&self) -> bool {
         // MKBP is present on chromeboxes for the power button, so it is not
         // evidence of a keyboard. Prefer the keyboard config / top-row commands.
+        // Bay Trail firmware such as Swanky scans an 8042 keyboard and never
+        // grew GET_FEATURES or those host commands.
         self.command_supported(EC_CMD_GET_KEYBD_CONFIG)
             || self.command_supported(EC_CMD_KEYBD_TOP_ROW)
+            || host_builtin_keyboard()
     }
 
     fn fan_read_test(&self) -> bool {
@@ -2161,6 +2164,75 @@ fn ectool_hello() -> Result<(), String> {
     }
 }
 
+/// SMBIOS chassis types that ship with a built-in keyboard.
+fn chassis_has_keyboard(chassis_type: u8) -> bool {
+    matches!(chassis_type, 8 | 9 | 10 | 14 | 31 | 32)
+}
+
+fn host_builtin_keyboard() -> bool {
+    chassis_type().is_some_and(chassis_has_keyboard)
+}
+
+fn chassis_type() -> Option<u8> {
+    #[cfg(target_os = "linux")]
+    {
+        return std::fs::read_to_string("/sys/class/dmi/id/chassis_type")
+            .ok()
+            .and_then(|text| text.trim().parse().ok());
+    }
+    #[cfg(windows)]
+    {
+        return windows_chassis_type();
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn windows_chassis_type() -> Option<u8> {
+    use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
+
+    const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
+    let size = unsafe { GetSystemFirmwareTable(RSMB, 0, std::ptr::null_mut(), 0) };
+    if size < 8 {
+        return None;
+    }
+    let mut buf = vec![0u8; size as usize];
+    let written = unsafe { GetSystemFirmwareTable(RSMB, 0, buf.as_mut_ptr(), size) };
+    if written < 8 || written > size {
+        return None;
+    }
+    let table_len = u32::from_le_bytes(buf[4..8].try_into().ok()?) as usize;
+    let table = buf.get(8..8 + table_len.min(buf.len().saturating_sub(8)))?;
+    smbios_chassis_type(table)
+}
+
+#[cfg(any(windows, test))]
+fn smbios_chassis_type(table: &[u8]) -> Option<u8> {
+    let mut offset = 0;
+    while offset + 4 <= table.len() {
+        let kind = table[offset];
+        let len = table[offset + 1] as usize;
+        if len < 4 || offset + len > table.len() {
+            return None;
+        }
+        if kind == 3 && len > 5 {
+            return Some(table[offset + 5] & 0x7f);
+        }
+        offset += len;
+        while offset + 1 < table.len() && !(table[offset] == 0 && table[offset + 1] == 0) {
+            offset += 1;
+        }
+        offset = offset.saturating_add(2);
+        if kind == 127 {
+            break;
+        }
+    }
+    None
+}
+
 pub fn board_name() -> String {
     #[cfg(windows)]
     {
@@ -2483,5 +2555,32 @@ fn parse_ectool_top_row(text: &str) -> Option<String> {
         Some("vivaldi".into())
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn laptop_chassis_types_have_a_keyboard() {
+        assert!(chassis_has_keyboard(9));
+        assert!(chassis_has_keyboard(10));
+        assert!(chassis_has_keyboard(31));
+        assert!(!chassis_has_keyboard(3));
+        assert!(!chassis_has_keyboard(13));
+    }
+
+    #[test]
+    fn reads_chassis_type_from_smbios_enclosure() {
+        // Type 3, length 9, handle 0, manufacturer 1, chassis type 9 (laptop).
+        let table = [
+            3, 9, 0, 0, 1, 9, 0, 0, 0, // formatted area
+            b'G', b'O', b'O', b'G', 0, // manufacturer string
+            0, // end of strings
+            127, 4, 0, 0, // end of table
+            0, 0,
+        ];
+        assert_eq!(smbios_chassis_type(&table), Some(9));
     }
 }
