@@ -1492,7 +1492,9 @@ impl EcClient {
             };
             if let Ok(bytes) = self.cmd(version, EC_CMD_BATTERY_GET_STATIC, as_bytes(&params), size)
             {
-                return parse_battery_static(version, &bytes);
+                if let Some(info) = parse_battery_static(version, &bytes) {
+                    return Some(info);
+                }
             }
         }
         for version in [2, 1, 0] {
@@ -2528,7 +2530,24 @@ fn parse_battery_static(version: u32, bytes: &[u8]) -> Option<BatteryStatus> {
             status.chemistry = c_string(&info.kind);
         }
     }
-    Some(status)
+    // Link firmware accepts BATTERY_GET_STATIC v0 and returns design
+    // capacity 2 with no voltage or strings. That stub must not replace
+    // the live memmap values, or health becomes last-full / 2.
+    if battery_static_usable(&status) {
+        Some(status)
+    } else {
+        None
+    }
+}
+
+fn battery_static_usable(status: &BatteryStatus) -> bool {
+    let voltage_ok = status
+        .design_voltage_mv
+        .is_some_and(|mv| (2500..=20000).contains(&mv));
+    let capacity_ok = status
+        .design_capacity_mah
+        .is_some_and(|mah| (100..=200_000).contains(&mah));
+    voltage_ok && capacity_ok
 }
 
 fn nonzero_u16(value: u16) -> Option<i32> {
@@ -2597,5 +2616,20 @@ mod tests {
             temp_from_memmap(EC_TEMP_SENSOR_NOT_POWERED),
             Some((None, "not powered".into()))
         );
+    }
+
+    #[test]
+    fn rejects_stub_battery_static_info() {
+        // Link returns SUCCESS for v0 with design capacity 2 and zeros.
+        let mut stub = vec![0u8; std::mem::size_of::<EcResponseBatteryStatic>()];
+        stub[0] = 2;
+        assert!(parse_battery_static(0, &stub).is_none());
+
+        let mut real = EcResponseBatteryStatic::default();
+        real.design_capacity = 8500;
+        real.design_voltage = 7400;
+        let parsed = parse_battery_static(0, as_bytes(&real)).expect("usable static info");
+        assert_eq!(parsed.design_capacity_mah, Some(8500));
+        assert_eq!(parsed.design_voltage_mv, Some(7400));
     }
 }
