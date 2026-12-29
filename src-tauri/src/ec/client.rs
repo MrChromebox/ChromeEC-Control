@@ -677,21 +677,9 @@ impl EcClient {
         raw.into_iter()
             .enumerate()
             .filter_map(|(id, value)| {
-                if value == EC_TEMP_SENSOR_NOT_PRESENT {
-                    return None;
-                }
-                let name = self.temp_name(id as u8);
-                let (celsius, status) = match value {
-                    EC_TEMP_SENSOR_ERROR => (None, "error".into()),
-                    EC_TEMP_SENSOR_NOT_POWERED => (None, "not powered".into()),
-                    EC_TEMP_SENSOR_NOT_CALIBRATED => (None, "not calibrated".into()),
-                    v => (Some(v as i16 - 73), "ok".into()), // Kelvin-200 minus 273 = C
-                };
-                // EC memmap stores Kelvin-200, so Celsius = value - 73?
-                // 0°C = 273K, stored as 73. Yes: celsius = value - 73?
-                // Wait: Kelvin-200: 0C = 273-200 = 73. celsius = stored - 73. Correct.
+                let (celsius, status) = temp_from_memmap(value)?;
                 Some(TempReading {
-                    name,
+                    name: self.temp_name(id as u8),
                     celsius,
                     status,
                 })
@@ -2164,6 +2152,18 @@ fn ectool_hello() -> Result<(), String> {
     }
 }
 
+/// Convert an EC temperature memmap byte. Unstuffed and uncalibrated
+/// sensors are omitted: Link's TMP006 object channels stay at 0xfc, and
+/// Linux hwmon already hides those as "No data available".
+fn temp_from_memmap(value: u8) -> Option<(Option<i16>, String)> {
+    match value {
+        EC_TEMP_SENSOR_NOT_PRESENT | EC_TEMP_SENSOR_NOT_CALIBRATED => None,
+        EC_TEMP_SENSOR_ERROR => Some((None, "error".into())),
+        EC_TEMP_SENSOR_NOT_POWERED => Some((None, "not powered".into())),
+        v => Some((Some(v as i16 - 73), "ok".into())),
+    }
+}
+
 /// SMBIOS chassis types that ship with a built-in keyboard.
 fn chassis_has_keyboard(chassis_type: u8) -> bool {
     matches!(chassis_type, 8 | 9 | 10 | 14 | 31 | 32)
@@ -2582,5 +2582,20 @@ mod tests {
             0, 0,
         ];
         assert_eq!(smbios_chassis_type(&table), Some(9));
+    }
+
+    #[test]
+    fn hides_uncalibrated_temperature_sensors() {
+        assert_eq!(temp_from_memmap(0x76), Some((Some(45), "ok".into())));
+        assert_eq!(temp_from_memmap(EC_TEMP_SENSOR_NOT_PRESENT), None);
+        assert_eq!(temp_from_memmap(EC_TEMP_SENSOR_NOT_CALIBRATED), None);
+        assert_eq!(
+            temp_from_memmap(EC_TEMP_SENSOR_ERROR),
+            Some((None, "error".into()))
+        );
+        assert_eq!(
+            temp_from_memmap(EC_TEMP_SENSOR_NOT_POWERED),
+            Some((None, "not powered".into()))
+        );
     }
 }
