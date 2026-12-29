@@ -82,7 +82,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   '';
 
   meta = with lib; {
-    description = "Chrome EC diagnostics and tuning for Chromebooks running Windows or Linux";
+    description = "Chrome EC diagnostics and tuning for ChromeOS devices running Windows or Linux";
     homepage = "https://github.com/MrChromebox/ChromeEC-Control";
     license = licenses.gpl3;
     platforms = [

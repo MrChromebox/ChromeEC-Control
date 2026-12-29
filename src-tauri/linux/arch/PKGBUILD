@@ -1,7 +1,7 @@
 pkgname=chrome-ec-control
 pkgver=4.0.0
 pkgrel=1
-pkgdesc="Chrome EC diagnostics and tuning for Chromebooks running Linux"
+pkgdesc="Chrome EC diagnostics and tuning for ChromeOS devices running Linux"
 arch=('x86_64')
 url="https://github.com/MrChromebox/ChromeEC-Control"
 license=('GPL-3.0')

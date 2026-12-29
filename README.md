@@ -1,6 +1,6 @@
 # ChromeEC Control
 
-ChromeEC Control is a Chrome EC diagnostics and tuning utility for Chromebooks running Windows or Linux. It talks to the Embedded Controller through a typed backend, keeps the GUI unprivileged, and exposes fan, charge, keyboard, USB-C, and diagnostics controls in one window.
+ChromeEC Control is a Chrome EC diagnostics and tuning utility for ChromeOS devices running Windows or Linux. It talks to the Embedded Controller through a typed backend, keeps the GUI unprivileged, and exposes fan, charge, keyboard, USB-C, and diagnostics controls in one window.
 
 Inspired by/forked from: https://github.com/death7654/Chrultrabook-Tools
 

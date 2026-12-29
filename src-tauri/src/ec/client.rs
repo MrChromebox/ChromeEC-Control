@@ -377,7 +377,7 @@ impl EcClient {
                 caps.battery = self.feature_or(features, EC_FEATURE_BATTERY, || {
                     self.command_supported(EC_CMD_CHARGE_STATE) || self.charge_state_ok()
                 });
-                // Chromebook USB-C ports imply PD. Presence comes from
+                // ChromeOS device USB-C ports imply PD. Presence comes from
                 // EC_CMD_USB_PD_PORTS so the USB-C page can appear when
                 // the EC reports at least one port.
                 caps.usb_pd = self.pd_port_count() > 0;
