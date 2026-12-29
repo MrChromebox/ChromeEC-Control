@@ -139,6 +139,11 @@ button.active {
   touch-action: none;
 }
 
+.curve-plot svg:focus {
+  outline: 1px solid #6a9fd8;
+  outline-offset: 2px;
+}
+
 .curve-plot .grid {
   stroke: #333336;
 }

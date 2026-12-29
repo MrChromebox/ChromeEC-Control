@@ -170,6 +170,7 @@ export class FansComponent implements OnInit, OnDestroy {
     this.dragging = true;
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
     this.setDutyFromPointer(event);
+    this.focusPlot(event);
     this.cdr.detectChanges();
   }
 
@@ -185,8 +186,8 @@ export class FansComponent implements OnInit, OnDestroy {
     this.dragging = false;
   }
 
-  onPointKeydown(index: number, event: KeyboardEvent) {
-    this.selectedPoint = index;
+  onPlotKeydown(event: KeyboardEvent) {
+    const index = this.selectedPoint;
     if (event.key === "ArrowRight") {
       this.selectedPoint = Math.min(this.curve().length - 1, index + 1);
     } else if (event.key === "ArrowLeft") {
@@ -200,11 +201,16 @@ export class FansComponent implements OnInit, OnDestroy {
     }
     event.preventDefault();
     this.cdr.detectChanges();
-    const points = (event.currentTarget as Element)
-      .closest("svg")
-      ?.querySelectorAll("circle.point");
-    const next = points?.[this.selectedPoint] as SVGElement | undefined;
-    next?.focus();
+    const svg = ((event.currentTarget as Element).closest("svg") ??
+      event.currentTarget) as SVGSVGElement;
+    svg.focus();
+  }
+
+  private focusPlot(event: PointerEvent) {
+    const svg =
+      (event.currentTarget as SVGElement).ownerSVGElement ??
+      (event.currentTarget as SVGSVGElement);
+    svg.focus();
   }
 
   private setDutyFromPointer(event: PointerEvent) {

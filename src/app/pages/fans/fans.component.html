@@ -113,10 +113,12 @@
             <svg
               [attr.viewBox]="'0 0 ' + plot.width + ' ' + plot.height"
               role="img"
+              tabindex="0"
               aria-label="Fan duty curve from 30 to 85 degrees Celsius"
               (pointermove)="onPlotPointerMove($event)"
               (pointerup)="onPlotPointerUp()"
               (pointercancel)="onPlotPointerUp()"
+              (keydown)="onPlotKeydown($event)"
             >
               @for (tick of dutyTicks; track tick) {
                 <line
@@ -157,7 +159,6 @@
                   (pointerup)="onPlotPointerUp()"
                   (pointercancel)="onPlotPointerUp()"
                   (focus)="selectPoint(i)"
-                  (keydown)="onPointKeydown(i, $event)"
                 />
               }
             </svg>

@@ -132,6 +132,38 @@ describe("FansComponent", () => {
     expect(text()).toContain("Selected 30 °C · 1%");
   });
 
+  it("moves and adjusts the selected curve point after a click", async () => {
+    await render();
+    await openCurveEditor();
+    const svg = fixture.nativeElement.querySelector(".curve-plot svg") as SVGSVGElement;
+    spyOn(svg, "getBoundingClientRect").and.returnValue({
+      top: 0,
+      height: 280,
+      bottom: 280,
+      left: 0,
+      right: 640,
+      width: 640,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const point = fixture.nativeElement.querySelector("circle.point") as SVGCircleElement;
+    point.dispatchEvent(
+      new PointerEvent("pointerdown", { clientY: 244, pointerId: 1, bubbles: true }),
+    );
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(svg);
+    const start = fixture.componentInstance.curve()[0];
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.curve()[0]).toBe(start + 1);
+
+    svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.selectedPoint).toBe(1);
+    expect(text()).toContain("Selected 35 °C");
+  });
+
   it("drags a curve point to a new duty", async () => {
     await render();
     await openCurveEditor();
