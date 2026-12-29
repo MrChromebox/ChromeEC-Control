@@ -3,6 +3,29 @@
 
 #![allow(dead_code)]
 
+/// Chrome EC host-command result codes from `enum ec_status`.
+pub const EC_RES_SUCCESS: u32 = 0;
+pub const EC_RES_INVALID_COMMAND: u32 = 1;
+pub const EC_RES_ERROR: u32 = 2;
+pub const EC_RES_INVALID_PARAM: u32 = 3;
+pub const EC_RES_ACCESS_DENIED: u32 = 4;
+pub const EC_RES_INVALID_RESPONSE: u32 = 5;
+pub const EC_RES_INVALID_VERSION: u32 = 6;
+pub const EC_RES_INVALID_CHECKSUM: u32 = 7;
+pub const EC_RES_IN_PROGRESS: u32 = 8;
+pub const EC_RES_UNAVAILABLE: u32 = 9;
+pub const EC_RES_TIMEOUT: u32 = 10;
+pub const EC_RES_OVERFLOW: u32 = 11;
+pub const EC_RES_INVALID_HEADER: u32 = 12;
+pub const EC_RES_REQUEST_TRUNCATED: u32 = 13;
+pub const EC_RES_RESPONSE_TOO_BIG: u32 = 14;
+pub const EC_RES_BUS_ERROR: u32 = 15;
+pub const EC_RES_BUSY: u32 = 16;
+pub const EC_RES_INVALID_HEADER_VERSION: u32 = 17;
+pub const EC_RES_INVALID_HEADER_CRC: u32 = 18;
+pub const EC_RES_INVALID_DATA_CRC: u32 = 19;
+pub const EC_RES_DUP_UNAVAILABLE: u32 = 20;
+
 pub const EC_CMD_HELLO: u16 = 0x0001;
 pub const EC_CMD_GET_VERSION: u16 = 0x0002;
 pub const EC_CMD_GET_CHIP_INFO: u16 = 0x0005;
@@ -197,6 +220,83 @@ pub const ALLOWED_COMMANDS: &[u16] = &[
 
 pub fn command_allowed(cmd: u16) -> bool {
     ALLOWED_COMMANDS.contains(&cmd)
+}
+
+fn command_label(cmd: u16) -> &'static str {
+    match cmd {
+        EC_CMD_HELLO => "the EC hello check",
+        EC_CMD_GET_VERSION => "EC firmware versions",
+        EC_CMD_GET_CHIP_INFO => "EC chip information",
+        EC_CMD_READ_MEMMAP => "the EC memory map",
+        EC_CMD_GET_CMD_VERSIONS => "EC command versions",
+        EC_CMD_GET_PROTOCOL_INFO => "EC protocol information",
+        EC_CMD_GET_FEATURES => "EC feature flags",
+        EC_CMD_PWM_GET_FAN_TARGET_RPM | EC_CMD_PWM_SET_FAN_TARGET_RPM => "fan RPM control",
+        EC_CMD_PWM_GET_KEYBOARD_BACKLIGHT | EC_CMD_PWM_SET_KEYBOARD_BACKLIGHT => {
+            "keyboard backlight"
+        }
+        EC_CMD_PWM_SET_FAN_DUTY | EC_CMD_PWM_GET_DUTY | EC_CMD_PWM_GET_FAN_DUTY => {
+            "fan duty control"
+        }
+        EC_CMD_LIGHTBAR_CMD => "the lightbar",
+        EC_CMD_LED_CONTROL => "LED control",
+        EC_CMD_USB_CHARGE_SET_MODE => "USB charge mode",
+        EC_CMD_MOTION_SENSE_CMD => "motion sensors",
+        EC_CMD_MKBP_INFO => "keyboard event info",
+        EC_CMD_THERMAL_AUTO_FAN_CTRL => "automatic fan control",
+        EC_CMD_TEMP_SENSOR_GET_INFO => "temperature sensor information",
+        EC_CMD_CHARGE_CONTROL => "charge control",
+        EC_CMD_CONSOLE_SNAPSHOT | EC_CMD_CONSOLE_READ => "the EC console log",
+        EC_CMD_POWER_INFO => "power information",
+        EC_CMD_CHARGE_STATE => "charge state",
+        EC_CMD_CHARGE_CURRENT_LIMIT => "a charge current limit",
+        EC_CMD_GET_PANIC_INFO => "panic information",
+        EC_CMD_USB_PD_CONTROL
+        | EC_CMD_USB_PD_PORTS
+        | EC_CMD_USB_PD_POWER_INFO
+        | EC_CMD_CHARGE_PORT_COUNT
+        | EC_CMD_TYPEC_STATUS => "USB-C port status",
+        EC_CMD_GET_KEYBD_CONFIG => "keyboard configuration",
+        EC_CMD_KEYBD_TOP_ROW => "top-row key control",
+        EC_CMD_GET_CROS_BOARD_INFO => "CBI",
+        EC_CMD_DISPLAY_SOC => "display battery percentage",
+        EC_CMD_RGBKBD => "RGB keyboard control",
+        EC_CMD_BATTERY_GET_STATIC => "battery information",
+        _ => "that command",
+    }
+}
+
+/// Turn a non-zero Chrome EC result into a message the GUI can show.
+pub fn command_result_error(command: u16, result: u32) -> String {
+    let what = command_label(command);
+    match result {
+        EC_RES_INVALID_COMMAND => format!("This EC does not support {what}."),
+        EC_RES_ERROR => format!("The EC reported an error while handling {what}."),
+        EC_RES_INVALID_PARAM => format!("The EC rejected a parameter for {what}."),
+        EC_RES_ACCESS_DENIED => format!("The EC denied access to {what}."),
+        EC_RES_INVALID_RESPONSE => format!("The EC returned an invalid response for {what}."),
+        EC_RES_INVALID_VERSION => {
+            format!("This EC does not support the requested version of {what}.")
+        }
+        EC_RES_INVALID_CHECKSUM | EC_RES_INVALID_HEADER_CRC | EC_RES_INVALID_DATA_CRC => {
+            format!("The EC communication checksum failed while handling {what}.")
+        }
+        EC_RES_IN_PROGRESS => format!("The EC is still processing {what}."),
+        EC_RES_UNAVAILABLE => format!("The EC has no data for {what}."),
+        EC_RES_TIMEOUT => format!("The EC timed out while handling {what}."),
+        EC_RES_OVERFLOW => format!("The EC ran out of space while handling {what}."),
+        EC_RES_INVALID_HEADER | EC_RES_INVALID_HEADER_VERSION => {
+            format!("The EC rejected the request header for {what}.")
+        }
+        EC_RES_REQUEST_TRUNCATED => format!("The EC received an incomplete request for {what}."),
+        EC_RES_RESPONSE_TOO_BIG => format!("The EC response for {what} was too large."),
+        EC_RES_BUS_ERROR => format!("The EC communication bus failed while handling {what}."),
+        EC_RES_BUSY => format!("The EC is busy. Try {what} again."),
+        EC_RES_DUP_UNAVAILABLE => {
+            format!("The EC could not resend the previous response for {what}.")
+        }
+        other => format!("The EC returned status {other} for {what}."),
+    }
 }
 
 pub fn feature_set(flags: [u32; 2], bit: u8) -> bool {
@@ -783,6 +883,7 @@ mod tests {
         assert!(command_allowed(EC_CMD_CHARGE_CONTROL));
         assert!(command_allowed(EC_CMD_CHARGE_PORT_COUNT));
         assert!(command_allowed(EC_CMD_USB_PD_CONTROL));
+        assert!(!command_allowed(0x0115));
         assert!(command_allowed(EC_CMD_MKBP_INFO));
         assert!(command_allowed(EC_CMD_MOTION_SENSE_CMD));
     }
@@ -803,5 +904,29 @@ mod tests {
         assert!(!feature_or_command(Some(flags), EC_FEATURE_PWM_KEYB, true));
         assert!(feature_or_command(None, EC_FEATURE_PWM_KEYB, true));
         assert!(!feature_or_command(None, EC_FEATURE_PWM_KEYB, false));
+    }
+
+    #[test]
+    fn maps_known_ec_results_to_friendly_messages() {
+        assert_eq!(
+            command_result_error(EC_CMD_USB_PD_PORTS, EC_RES_INVALID_COMMAND),
+            "This EC does not support USB-C port status."
+        );
+        assert_eq!(
+            command_result_error(EC_CMD_GET_PANIC_INFO, EC_RES_UNAVAILABLE),
+            "The EC has no data for panic information."
+        );
+        assert_eq!(
+            command_result_error(EC_CMD_CHARGE_CONTROL, EC_RES_ACCESS_DENIED),
+            "The EC denied access to charge control."
+        );
+        assert_eq!(
+            command_result_error(EC_CMD_PWM_SET_FAN_DUTY, EC_RES_BUSY),
+            "The EC is busy. Try fan duty control again."
+        );
+        assert_eq!(
+            command_result_error(EC_CMD_HELLO, 99),
+            "The EC returned status 99 for the EC hello check."
+        );
     }
 }

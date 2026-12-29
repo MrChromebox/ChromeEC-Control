@@ -133,9 +133,7 @@ impl WindowsEc {
         }
         let result = u32::from_le_bytes(buf[16..20].try_into().unwrap());
         if result != 0 {
-            return Err(format!(
-                "EC command 0x{command:04x} returned status {result}"
-            ));
+            return Err(proto::command_result_error(command, result));
         }
         let available = if returned as usize > CROSEC_CMD_HEADER {
             (returned as usize - CROSEC_CMD_HEADER).min(CROSEC_CMD_MAX)
