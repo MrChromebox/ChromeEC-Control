@@ -33,4 +33,29 @@ describe("DiagnosticsPageComponent", () => {
     expect(ec.diagnostics).toHaveBeenCalledWith("Power Delivery Information");
     expect(fixture.nativeElement.textContent).toContain("diagnostics output");
   });
+
+  it("keeps the latest report when an earlier request finishes last", async () => {
+    const page = fixture.componentInstance;
+    let finishCoreboot: (value: string) => void = () => undefined;
+    ec.diagnostics.and.callFake((selected: string) => {
+      if (selected === "coreboot log") {
+        return new Promise<string>((resolve) => {
+          finishCoreboot = resolve;
+        });
+      }
+      return Promise.resolve("battery output");
+    });
+
+    page.selected = "coreboot log";
+    const first = page.onSelect();
+    page.selected = "Battery Information";
+    await page.onSelect();
+    finishCoreboot("coreboot output");
+    await first;
+    fixture.detectChanges();
+
+    expect(page.output).toBe("battery output");
+    expect(fixture.nativeElement.textContent).toContain("battery output");
+    expect(fixture.nativeElement.textContent).not.toContain("coreboot output");
+  });
 });
