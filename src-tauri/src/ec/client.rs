@@ -911,13 +911,7 @@ impl EcClient {
                     )
                     .ok()
                     .and_then(|bytes| from_bytes::<EcResponseKeyboardBacklight>(&bytes).ok())
-                    .and_then(|resp| {
-                        if resp.enabled == 1 {
-                            Some(resp.percent)
-                        } else {
-                            None
-                        }
-                    });
+                    .map(keyboard_backlight_percent);
                 #[cfg(target_os = "linux")]
                 {
                     native.or_else(super::sysfs::keyboard_backlight)
@@ -2154,6 +2148,12 @@ fn ectool_hello() -> Result<(), String> {
     }
 }
 
+/// Current firmware reports live enable state separately from brightness.
+/// A successful GET still has a usable percent when the light is off.
+fn keyboard_backlight_percent(resp: EcResponseKeyboardBacklight) -> u8 {
+    resp.percent.min(100)
+}
+
 /// Convert an EC temperature memmap byte. Unstuffed and uncalibrated
 /// sensors are omitted: Link's TMP006 object channels stay at 0xfc, and
 /// Linux hwmon already hides those as "No data available".
@@ -2616,6 +2616,24 @@ mod tests {
             temp_from_memmap(EC_TEMP_SENSOR_NOT_POWERED),
             Some((None, "not powered".into()))
         );
+    }
+
+    #[test]
+    fn keyboard_backlight_uses_percent_when_disabled() {
+        let mut off = EcResponseKeyboardBacklight::default();
+        off.percent = 0;
+        off.enabled = 0;
+        assert_eq!(keyboard_backlight_percent(off), 0);
+
+        let mut lid_closed = EcResponseKeyboardBacklight::default();
+        lid_closed.percent = 40;
+        lid_closed.enabled = 0;
+        assert_eq!(keyboard_backlight_percent(lid_closed), 40);
+
+        let mut on = EcResponseKeyboardBacklight::default();
+        on.percent = 70;
+        on.enabled = 1;
+        assert_eq!(keyboard_backlight_percent(on), 70);
     }
 
     #[test]
