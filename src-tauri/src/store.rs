@@ -1,6 +1,7 @@
 use serde_json::{Map, Value};
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 static STORE: Mutex<Option<Store>> = Mutex::new(None);
@@ -25,6 +26,7 @@ const BOARD_KEYS: &[&str] = &[
 struct Store {
     path: PathBuf,
     data: Map<String, Value>,
+    writable: bool,
 }
 
 fn store_path() -> PathBuf {
@@ -169,12 +171,13 @@ fn with_store<T>(f: impl FnOnce(&mut Store) -> T) -> T {
     let mut guard = STORE.lock().expect("store lock");
     if guard.is_none() {
         let path = store_path();
-        let mut data = fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
-            .unwrap_or_default();
-        let migrated = migrate_flat_board_keys(&mut data, &current_board());
-        let store = Store { path, data };
+        let (mut data, writable) = load_settings(&path);
+        let migrated = writable && migrate_flat_board_keys(&mut data, &current_board());
+        let store = Store {
+            path,
+            data,
+            writable,
+        };
         if migrated {
             persist(&store);
         }
@@ -183,9 +186,75 @@ fn with_store<T>(f: impl FnOnce(&mut Store) -> T) -> T {
     f(guard.as_mut().unwrap())
 }
 
+fn load_settings(path: &Path) -> (Map<String, Value>, bool) {
+    if !path.exists() {
+        return (Map::new(), true);
+    }
+    match fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str::<Map<String, Value>>(&text) {
+            Ok(data) => (data, true),
+            // Keep a damaged file on disk so the next save cannot replace it
+            // with an empty map.
+            Err(_) => (Map::new(), false),
+        },
+        Err(_) => (Map::new(), false),
+    }
+}
+
 fn persist(store: &Store) {
+    if !store.writable {
+        return;
+    }
     if let Ok(text) = serde_json::to_string_pretty(&store.data) {
-        let _ = fs::write(&store.path, text);
+        let _ = atomic_write(&store.path, text.as_bytes());
+    }
+}
+
+/// Write a sibling temp file, sync it, then replace the destination.
+fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension("json.tmp");
+    let result = (|| {
+        let mut file = File::create(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        replace_file(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
+}
+
+fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+        };
+
+        let from_wide: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
+        let to_wide: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
+        let ok = unsafe {
+            MoveFileExW(
+                from_wide.as_ptr(),
+                to_wide.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        if ok == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        fs::rename(from, to)
     }
 }
 
@@ -360,5 +429,68 @@ mod tests {
         ));
         assert!(!charge_current_stamp_stale("", "", "same-boot"));
         assert!(charge_current_stamp_stale("same-boot", "1500", ""));
+    }
+
+    fn temp_dir() -> PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "chrome-ec-control-settings-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn atomic_write_replaces_settings_without_leaving_a_temp_file() {
+        let dir = temp_dir();
+        let path = dir.join("settings.json");
+        atomic_write(&path, br#"{"a":1}"#).unwrap();
+        atomic_write(&path, br#"{"a":2}"#).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), br#"{"a":2}"#);
+        assert!(!path.with_extension("json.tmp").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_atomic_write_keeps_the_existing_destination() {
+        let dir = temp_dir();
+        let path = dir.join("settings.json");
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("keep"), b"keep").unwrap();
+        assert!(atomic_write(&path, b"new").is_err());
+        assert_eq!(fs::read(path.join("keep")).unwrap(), b"keep");
+        assert!(!path.with_extension("json.tmp").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn malformed_settings_are_not_writable() {
+        let dir = temp_dir();
+        let path = dir.join("settings.json");
+        fs::write(&path, b"{not json").unwrap();
+        let (data, writable) = load_settings(&path);
+        assert!(data.is_empty());
+        assert!(!writable);
+        persist(&Store {
+            path: path.clone(),
+            data,
+            writable,
+        });
+        assert_eq!(fs::read(&path).unwrap(), b"{not json");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn missing_settings_start_empty_and_writable() {
+        let dir = temp_dir();
+        let path = dir.join("settings.json");
+        let (data, writable) = load_settings(&path);
+        assert!(data.is_empty());
+        assert!(writable);
+        fs::remove_dir_all(dir).unwrap();
     }
 }
