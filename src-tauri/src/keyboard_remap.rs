@@ -565,14 +565,20 @@ pub fn read_config(hard_reset: bool) -> String {
 }
 
 pub fn create_backup() -> io::Result<()> {
-    let backup_dir = Path::new("C:\\kbremapbackups");
+    preserve_first_backup(Path::new(CONFIG_PATH), Path::new(BACKUP_PATH))
+}
 
-    if !backup_dir.is_dir() {
-        fs::create_dir_all(backup_dir)?;
+fn preserve_first_backup(config: &Path, backup: &Path) -> io::Result<()> {
+    // Keep the first known-good driver configuration across later saves.
+    if backup.is_file() {
+        return Ok(());
     }
-
-    fs::copy(CONFIG_PATH, backup_dir.join("croskbsettings.bin"))?;
-
+    if let Some(backup_dir) = backup.parent() {
+        if !backup_dir.is_dir() {
+            fs::create_dir_all(backup_dir)?;
+        }
+    }
+    fs::copy(config, backup)?;
     Ok(())
 }
 
@@ -624,5 +630,48 @@ fn format_flags(flags: u16) -> String {
         "NONE".to_string()
     } else {
         flag_strs.join("|")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn temp_dir() -> PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "chrome-ec-control-remap-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn first_backup_copies_the_current_driver_config() {
+        let dir = temp_dir();
+        let config = dir.join("croskbsettings.bin");
+        let backup = dir.join("backup").join("croskbsettings.bin");
+        fs::write(&config, b"original").unwrap();
+        preserve_first_backup(&config, &backup).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), b"original");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn later_backup_keeps_the_first_driver_config() {
+        let dir = temp_dir();
+        let config = dir.join("croskbsettings.bin");
+        let backup = dir.join("backup").join("croskbsettings.bin");
+        fs::write(&config, b"original").unwrap();
+        preserve_first_backup(&config, &backup).unwrap();
+        fs::write(&config, b"remapped").unwrap();
+        preserve_first_backup(&config, &backup).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), b"original");
+        fs::remove_dir_all(dir).unwrap();
     }
 }
