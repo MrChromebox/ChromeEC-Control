@@ -310,9 +310,9 @@ fn copy(handle: tauri::AppHandle, text: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn save(app: tauri::AppHandle, filename: String, content: String) {
-    save_to_files::select_path(app, filename, content);
+#[tauri::command(async)]
+async fn save(app: tauri::AppHandle, filename: String, content: String) -> Result<(), String> {
+    save_to_files::select_path(app, filename, content).await
 }
 
 #[tauri::command]

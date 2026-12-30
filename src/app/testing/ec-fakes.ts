@@ -112,6 +112,8 @@ export function fakeEc(options: {
     storageGet: async () => "",
     storageSet: jasmine.createSpy("storageSet").and.resolveTo(undefined),
     diagnostics: jasmine.createSpy("diagnostics").and.resolveTo("diagnostics output"),
+    supportBundle: jasmine.createSpy("supportBundle").and.resolveTo("{\"board\":\"volteer\"}"),
+    saveFile: jasmine.createSpy("saveFile").and.resolveTo(undefined),
     os: async () => "linux",
     linuxKeymapHelp: async () =>
       "On Linux, remap Search, Fn, and top-row keys with desktop keyboard settings, hwdb, or keyd.",
