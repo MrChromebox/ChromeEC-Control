@@ -38,9 +38,18 @@
           "/usr/share/licenses/chrome-ec-control/LICENSE": "../LICENSE"
         }
       }
+    },
+    "windows": {
+      "wix": {
+        "upgradeCode": "04887ec3-b469-5687-ace9-0f08cdde4756"
+      },
+      "nsis": {
+        "installerHooks": "./windows/hooks.nsh"
+      }
     }
   },
-  "productName": "chrome-ec-control",
+  "productName": "ChromeEC Control",
+  "mainBinaryName": "chrome-ec-control",
   "version": "4.0.0",
   "identifier": "com.chromeec.control",
   "plugins": {},
